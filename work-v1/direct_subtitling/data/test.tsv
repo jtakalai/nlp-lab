@@ -1,0 +1,10 @@
+id	audio	n_frames	tgt_text
+0	/Users/jtakalai/ai/nlp-lab-2/work/direct_subtitling/data/audio/segment_0000.npy	933	
+1	/Users/jtakalai/ai/nlp-lab-2/work/direct_subtitling/data/audio/segment_0001.npy	138	
+2	/Users/jtakalai/ai/nlp-lab-2/work/direct_subtitling/data/audio/segment_0002.npy	1443	
+3	/Users/jtakalai/ai/nlp-lab-2/work/direct_subtitling/data/audio/segment_0003.npy	258	
+4	/Users/jtakalai/ai/nlp-lab-2/work/direct_subtitling/data/audio/segment_0004.npy	434	
+5	/Users/jtakalai/ai/nlp-lab-2/work/direct_subtitling/data/audio/segment_0005.npy	549	
+6	/Users/jtakalai/ai/nlp-lab-2/work/direct_subtitling/data/audio/segment_0006.npy	1019	
+7	/Users/jtakalai/ai/nlp-lab-2/work/direct_subtitling/data/audio/segment_0007.npy	326	
+8	/Users/jtakalai/ai/nlp-lab-2/work/direct_subtitling/data/audio/segment_0008.npy	266	
