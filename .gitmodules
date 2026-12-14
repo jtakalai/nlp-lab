@@ -2,3 +2,6 @@
     path = fairseq/model_parallel/megatron
     url = https://github.com/ngoyal2707/Megatron-LM
     branch = fairseq
+[submodule "SHAS-speech-segmentation"]
+	path = SHAS-speech-segmentation
+	url = https://github.com/jtakalai/SHAS-speech-segmentation.git
