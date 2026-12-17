@@ -1,0 +1,24 @@
+---
+format:
+  pdf:
+    toc: false
+    warning: false
+    number-sections: false
+    colorlinks: true
+    include-in-header:
+      text: |
+        \usepackage{pdfpages}
+        \usepackage{fancyhdr}
+        \fancypagestyle{firstpage}{
+          \fancyhf{}
+          \fancyhead[R]{%
+            \small
+            Juuso Takalainen \\[2pt]
+            Multilingual NLP, 2026
+          }
+          \renewcommand{\headrulewidth}{0pt}
+        }
+---
+\thispagestyle{firstpage}
+
+{{< include ../lab/README.md >}}
