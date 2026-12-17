@@ -2,13 +2,12 @@
 set -euxo pipefail
 
 export PYTHONPATH=$PWD:$PYTHONPATH
-export DATA_ROOT=work/preprocessed
+export DATA_ROOT=lab/preprocessed
 export CONFIG_YAML=config.yaml
 export SUBSET=custom_st_src
 export MODEL=model/checkpoint_avg7.pt
-export SEGM=work/segmentation.yaml
-export TMP=work/tmp
-export OUT=work/out
+export SEGM=lab/custom.yaml
+export TMP=lab/tmp
 
 COMMON=(--user-dir examples/speech_to_text --config-yaml $CONFIG_YAML --gen-subset $SUBSET
         --max-tokens 16000 --beam 5 --cpu
@@ -42,5 +41,4 @@ python examples/speech_to_text/scripts/target_from_source_timestamp_levenshtein.
   $TMP/transcript.txt $TMP/transcript_align.txt $TMP/translation.txt $TMP/translation_align.txt
 
 # 7.5 write the SRT
-python examples/speech_to_text/make_srt.py $TMP/translation.txt $TMP/translation_align.txt $SEGM $OUT
-ls $OUT && head -20 $OUT/*.srt
+python examples/speech_to_text/make_srt.py $TMP/translation.txt $TMP/translation_align.txt $SEGM lab
