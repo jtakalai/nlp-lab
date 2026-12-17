@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euxo pipefail
 
-export PYTHONPATH=$PWD:$PYTHONPATH
+export PYTHONPATH=$PWD
 export DATA_ROOT=lab/preprocessed
 export CONFIG_YAML=config.yaml
 export SUBSET=custom_st_src
@@ -9,6 +9,8 @@ export MODEL=model/checkpoint_avg7.pt
 export SEGM=lab/custom.yaml
 export TMP=lab/tmp
 export OUT=lab
+
+mkdir -p $TMP
 
 COMMON=(--user-dir examples/speech_to_text --config-yaml $CONFIG_YAML --gen-subset $SUBSET
         --max-tokens 16000 --beam 5 --cpu
