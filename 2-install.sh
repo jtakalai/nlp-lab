@@ -7,7 +7,7 @@ pip install torch pyyaml cffi sacremoses sacrebleu "lxml<6"
 pip install -r speech_requirements.txt
 
 # SHAS-speech-segmentation dependencies
-pip install -q transformers tqdm pandas soundfile
+pip install -q transformers tqdm pandas soundfile scikit-learn
 
 python lab-setup.py build_ext --inplace
 
