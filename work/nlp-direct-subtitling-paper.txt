@@ -1,0 +1,1146 @@
+                                                                  Direct Speech Translation for Automatic Subtitling
+                                                                           Sara Papi1,2 , Marco Gaido1,2 , Alina Karakanta3,∗,
+                                                                          Mauro Cettolo1 , Matteo Negri1 , Marco Turchi4,*
+                                                                               1
+                                                                                 Fondazione Bruno Kessler, Trento, Italy
+                                                                                   2
+                                                                                     University of Trento, Trento, Italy
+                                                                 3
+                                                                   Leiden University Centre for Linguistics, Leiden, The Netherlands
+                                                                         4
+                                                                           Zoom Video Communications, Karlsruhe, Germany
+                                                                         {spapi,mgaido,cettolo,negri}@fbk.eu
+
+                                                                       Abstract                          post-edited (Álvarez et al., 2015; Vitikainen and
+                                                                                                         Koponen, 2021). In general, subtitles can be ei-
+                                                     Automatic subtitling is the task of automat-        ther intralingual (hereinafter captions), if source
+                                                     ically translating the speech of audiovisual        audio and subtitle text are in the same language,
+                                                     content into short pieces of timed text, i.e.       or interlingual (hereinafter subtitles), if the text is
+arXiv:2209.13192v2 [cs.CL] 25 Jul 2023
+
+
+
+
+                                                     subtitles and their corresponding timestamps.
+                                                                                                         in a different language. In this paper, we focus on
+                                                     The generated subtitles need to conform
+                                                     to space and time requirements, while be-           automatizing interlingual subtitling, framing it as a
+                                                     ing synchronised with the speech and seg-           speech translation (ST) for subtitling problem.
+                                                     mented in a way that facilitates comprehen-            Differently from ST, in automatic subtitling the
+                                                     sion. Given its considerable complexity, the        generated text has to comply with multiple require-
+                                                     task has so far been addressed through a            ments related to its length, format, and the time it
+                                                     pipeline of components that separately deal
+                                                                                                         should be displayed on the screen (Cintas and Re-
+                                                     with transcribing, translating, and segment-
+                                                     ing text into subtitles, as well as predicting      mael, 2021). These requirements, which depend on
+                                                     timestamps. In this paper, we propose the           the type of video content and target language, are
+                                                     first direct ST model for automatic subti-          dictated by the need to keep users’ cognitive effort
+                                                     tling that generates subtitles in the target lan-   as low as possible while maximizing comprehen-
+                                                     guage along with their timestamps with a sin-       sion and engagement (Perego, 2008; Szarkowska
+                                                     gle model. Our experiments on 7 language            and Gerber-Morón, 2018). This often leads to a
+                                                     pairs show that our approach outperforms a
+                                                                                                         condensation of the original spoken content, aimed
+                                                     cascade system in the same data condition,
+                                                     also being competitive with production tools
+                                                                                                         at reducing the time required for reading subtitles
+                                                     on both in-domain and newly-released out-           while increasing that of watching the video (Burn-
+                                                     domain benchmarks covering new scenarios.           ham et al., 2008; Szarkowska et al., 2016).
+                                                                                                            Being such a complex task, automatic subti-
+                                                                                                         tling has so far been addressed by dividing the
+                                         1       Introduction                                            process into different steps (Piperidis et al., 2004;
+                                         With the growth of websites and streaming plat-                 Melero et al., 2006; Matusov et al., 2019; Kopo-
+                                         forms such as YouTube and Netflix,1 the amount                  nen et al., 2020; Bojar et al., 2021): automatic
+                                         of audiovisual content available online has dramat-             speech recognition (ASR), timestamp extraction
+                                         ically increased. Suffice to say that the number of             from audio, segmentation into captions, and their
+                                         hours of Netflix original content has increased by              machine translation (MT) into the final subtitles.
+                                         2,400% from 2014 to 2019.2 This phenomenon has                  More recently, drawing from the evidence that di-
+                                         led to a huge demand for subtitles, which is becom-             rect models achieve competitive quality with cas-
+                                         ing more and more difficult to satisfy only with hu-            cade architectures (Ansari et al., 2020), Karakanta
+                                         man resources. Consequently, automatic subtitling               et al. (2020a) proposed an ST system that jointly
+                                         tools are spreading to reduce subtitlers’ workload              translates and segments into subtitles, arguing that
+                                         by providing them with suggested subtitles to be                direct models are able to better exploit speech cues
+                                                                                                         and prosody in subtitle segmentation. However,
+                                                 ∗
+                                                 Work done while in FBK.                                 their system does not generate timestamps, hence
+                                             1
+                                               https://www.insiderintelligence.com/insights/
+                                         ott-video-streaming-services/
+                                                                                                         missing a critical aspect to reach the goal of fully
+                                             2
+                                               https://www.statista.com/statistics/882490/               automatic subtitling. Furthermore, the current lack
+                                         netflix-original-content-hours/                                 of benchmarks hinders a thorough evaluation of the
+technologies developed for automatic subtitling. In               computational cost (Weller et al., 2021). Moti-
+fact, the only corpus publicly available to date is               vated by these advantages, direct models are rapidly
+MuST-Cinema (Karakanta et al., 2020b), which                      evolving and their initial performance gap with cas-
+contains only single-speaker audios in the TED-                   cade architectures (Niehues et al., 2019) has been
+talks domain with verbatim translations.                          significantly reduced, leading to a substantial par-
+   To fill these gaps, this paper presents the first au-          ity in the latest IWSLT campaigns (Ansari et al.,
+tomatic subtitling system that performs the whole                 2020; Anastasopoulos et al., 2021, 2022). Such
+task with a single direct ST model, and introduces                improvements can be partly attributed to the de-
+two new benchmarks. Our contributions can be                      velopment of specialized architectures for speech
+summarized as follows:                                            processing (Chang et al., 2020; Papi et al., 2021;
+                                                                  Burchi and Vielzeuf, 2021; Kim et al., 2022; An-
+    • We propose the first direct ST model for auto-              drusenko et al., 2022), which are all variants of a
+      matic subtitling able to produce both subtitles             Transformer model (Vaswani et al., 2017) preceded
+      and timestamps. Code and pre-trained models                 by convolutional layers that reduce the length of
+      are released under the Apache License 2.0 at:               the input sequence (Bérard et al., 2018; Di Gangi
+      https://github.com/hlt-mt/FBK-fairseq/;                     et al., 2019). Among them, Conformer (Gulati
+                                                                  et al., 2020) is currently the best-performing model
+    • We introduce two (en→{de, es}) benchmarks                   in ST (Inaguma et al., 2021). For this reason, we
+      for automatic subtitling, covering new do-                  build our systems with this architecture and test, for
+      mains, news/documentaries and interviews,                   the first time, its effectiveness in the challenging
+      with the presence of background noise and                   task of fully automatic subtitling.
+      multiple speakers. We release them under
+      the CC BY-NC 4.0 license at: https://mt.                    2.2    Subtitling Requirements
+      fbk.eu/ec-short-clips/ and https://mt.fbk.eu/
+      europarl-interviews/;                                       Subtitles are short pieces of timed text, generally
+                                                                  displayed at the bottom of the screen, which de-
+    • We conduct the first extensive compari-                     scribe, transcribe, or translate the dialogue or nar-
+      son between automatic subtitling systems                    rative. A subtitle is composed of two elements: the
+      based on cascade and direct ST models on                    text, shown into “blocks”, and the corresponding
+      all the 7 language pairs of MuST-Cinema                     start and end display time – or timestamps.4
+      (en→{de,es,fr,it,nl,pt,ro}), showing the su-                   Depending on the subtitle provider and the au-
+      periority of our direct solution, while also                diovisual content, different requirements have to be
+      demonstrating its competitiveness with pro-                 respected concerning both the text space and its tim-
+      duction systems on both MuST-Cinema and                     ing. These constraints typically consist in: i) using
+      out-of-domain benchmarks.                                   at most two lines per block; ii) keeping linguis-
+                                                                  tic units (e.g. noun and verb phrases) in the same
+2       Background                                                line; iii) not exceeding a pre-defined number of
+                                                                  characters per line (CPL), spaces included; iv) not
+2.1      Direct Speech Translation
+                                                                  exceeding a pre-defined reading speed, measured
+While the first cascaded approach to ST was pro-                  in number of characters per second (CPS). While
+posed decades ago (Stentiford and Steer, 1988;                    a typical value used as maximum CPL threshold
+Waibel et al., 1991), direct models3 have recently                is 42 for most Latin languages,5 there is no agree-
+become increasingly popular (Bérard et al., 2016;                 ment on the maximum CPS allowed. For instance,
+Weiss et al., 2017) due to their ability to avoid error           Netflix guidelines6 allow up to 17 CPS for adult
+propagation (Sperber and Paulik, 2020), their supe-               and 15 for children programs, TED guidelines7 up
+rior exploitation of prosody and better audio com-                to 21 CPS, and Amara guidelines8 up to 25 CPS.
+prehension (Bentivogli et al., 2021), and their lower
+                                                                     4
+                                                                       The most widespread subtitle format is SubRip or srt.
+    3                                                                5
+     According to the official IWSLT definition (https://iwslt.        https://www.ted.com/participate/translate/subtitling-tips
+                                                                     6
+org/2023/offline), a direct model is a system that does not use        https://partnerhelp.netflixstudios.com/hc/en-us/articles/
+intermediate discrete representations to generate the outputs     219375728-Timed-Text-Style-Guide-Subtitle-Templates
+                                                                     7
+from audio segments and whose parameters used during de-               https://www.ted.com/participate/translate/subtitling-tips
+                                                                     8
+coding are all trained altogether on the ST task, while it does        https://blog.amara.org/2020/10/22/
+not consider the audio segmentation.                              create-quality-subtitles-in-a-few-simple-steps/
+    To convey the meaning of the audiovisual prod-       3 Direct Speech Translation for Subtitling
+uct while adhering to time and space constraints, in
+some domains and scenarios subtitles require com-        Motivated by all the advantages discussed in §2.1
+pression or condensation (Kruger, 2001; Gottlieb,        and §2.3, we build the first automatic subtitling sys-
+2004; Aziz et al., 2012; Liu et al., 2020a; Buet and     tem solely based on a direct ST model (Figure 1).
+Yvon, 2021). Due to the rehearsed nature of TED          Our system works as follows: i) the audio is fed
+talks, the subtitles in MuST-Cinema have a lim-          to a Subtitle Generator (§3.1) that produces the
+ited degree of condensation, and the translation is      (untimed) subtitle blocks; ii) the computed encoder
+mostly verbatim. In addition, the audio conditions       representations are passed to the Source Timestamp
+(no background noise and a single speaker) are not       Generator (§3.2) to obtain the caption blocks and
+representative of all the diverse contexts where sub-    their corresponding timestamps; iii) the subtitle
+titling is applied, such as news and movies. To fill     timestamps are estimated by the Source-to-Target
+this gap, we introduce two new benchmarks that           Timestamp Projection (§3.3) from the generated
+feature different domains, scenarios (e.g., multiple     subtitles, captions, and source timestamps. These
+speakers), and levels of subtitle condensation.          modules are described in the rest of this section.
+
+                                                         3.1   Subtitle Generation
+2.3   Automatic Subtitling
+                                                         We train a direct ST Conformer-based model that
+Attempts to (semi-)automatize the subtitling pro-        jointly performs the ST task and the segmentation
+cess have been done with cascade systems made            of the generated translation into (untimed) subtitle
+of an ASR, a segmenter, and an MT model. Most            blocks and lines. To this end, we add two special
+works focused on adapting the MT module to sub-          tokens to the vocabulary of our system, <eob> and
+titling with the goal of producing shorter and com-      <eol>, which respectively represent the end of a
+pressed texts. This has been performed either using      subtitle block and the end of a line within a block.
+statistical approaches trained on subtitling corpora     Both at training and inference time, <eob> and
+(Volk et al., 2010; Etchegoyhen et al., 2014; By-        <eol> are treated as any other token, without giv-
+wood et al., 2013) or by developing specifically tai-    ing them different weights, or adding specific loss.
+lored decoding solutions on statistical (Aziz et al.,    Additionally, we do not incorporate losses aimed at
+2012) and neural models (Matusov et al., 2019).          minimizing the number of generated characters or
+In particular, recent research efforts focused on        explicitly optimizing for CPL and CPS compliance.
+controlling the MT output length so as to satisfy
+isometric requirements between source transcripts        3.2   Source Timestamp Generation
+and target translations (Lakew et al., 2019; Ma-         Estimating timestamps for the generated subtitle
+tusov et al., 2020; Lakew et al., 2021, 2022). In        blocks from source audio is a challenging task. Cur-
+addition, (Öktem et al., 2019; Federico et al., 2020;    rent sequence-to-sequence models, in fact, generate
+Virkar et al., 2021; Tam et al., 2022; Effendi et al.,   target sequences that are decoupled from the input
+2022) proved the usefulness of injecting prosody         and, therefore, their tokens do not have a clear re-
+information about speech cues, such as pauses, in        lationship with the frames they correspond to. To
+determining subtitle boundaries. Given the possibil-     recover this relationship, we start from the observa-
+ity for direct ST systems to access this information     tion that direct ST models are often trained with an
+and their advantages mentioned in §2.1, Karakanta        auxiliary Connectionist Temporal Classification or
+et al. (2020a, 2021) built the only (to the best of      CTC loss (Graves et al., 2006) in the encoder to im-
+our knowledge) automatic subtitling system using a       prove model convergence (Kim et al., 2017; Bahar
+direct ST model, confirming with their results that      et al., 2019). The CTC maps the input frames to
+the ability of direct ST systems to leverage prosody     the transcripts – in our use case, captions – and we
+has particular importance for subtitle segmentation.     propose to leverage this CTC module at inference
+However, their solution only covers the transla-         time to estimate the block timestamps.
+tion and segmentation into subtitles, neglecting the        In particular, the encoder representations com-
+timestamp generation. Our study is hence the first       puted during the forward pass are fed to the CTC
+to complete the entire subtitling process with a di-     module that provides the frame-level probability
+rect ST model and to evaluate its performance on         distribution over the source vocabulary tokens (in-
+all aspects of the subtitling task.                      cluding <eob>, <eol>, and the additional CTC
+                         Figure 1: Architecture of the direct ST system for automatic subtitling.
+
+
+blank token). This sequence of CTC probabilities
+over the source vocabulary serves two purposes.
+First, it is used to predict the caption with the
+CTC beam search algorithm (Graves and Jaitly,
+2014).9 Second, it is fed, together with the gener-
+ated caption, to the CTC-based segmentation algo-
+rithm (Kürzinger et al., 2020), whose task is to find
+the most likely alignment between caption tokens
+and audio frames. The algorithm builds a trellis
+over the time steps for the generated tokens and,
+at each time step, only three paths are possible: i)
+staying at the same token (self-loop); ii) moving to
+the blank token; iii) moving to the next token. To
+                                                                    Figure 2: Example of BWP projection with (a) same
+avoid forcing the caption to start at the beginning
+                                                                    number of blocks and (b) different number of blocks
+of the audio, the transition cost for staying at the                between caption and subtitle.
+first token is set to 0. Otherwise, the transition cost
+is the CTC-predicted probability for a given token
+in that time step. The trellis is then backtracked                  to different syntactic patterns between languages)
+from the time step with the highest probability in                  and imposing the caption segmentation on the sub-
+the last token of the generated caption, until the                  title side – as done in most cascade approaches
+first token is reached. In our case, since we are                   (Georgakopoulou, 2019; Koponen et al., 2020) –
+interested in the timestamps of the subtitle blocks,                could be a sub-optimal solution. For this reason,
+we extract block-wise alignments that correspond                    we introduce a caption-subtitle alignment module
+to the start and the end time of each block. This                   that projects the source timestamps to the target
+means finding the time in which the first word of                   blocks. To perform this task, we tested the three
+each subtitle is pronounced and the time in which                   alternative methods described below.
+the corresponding <eob> symbol is emitted by                        Block-Wise Projection (BWP) This method op-
+using the aforementioned algorithm.                                 erates at character level to project the predicted
+                                                                    source-side (captions) timestamps on the target side
+3.3    Source-to-Target Timestamp Projection
+                                                                    (subtitles) without alterations. When the number
+After generating the untimed subtitles (§3.1), and                  of caption and subtitle blocks is equal, a condition
+captions with their timestamps (§3.2), the next step                that occurs in ∼80% of the cases, the timestamps
+is to obtain the timestamps for subtitle blocks on                  of each caption block are directly assigned to the
+the target side. In general, caption and subtitle seg-              corresponding subtitle block.10 This process is
+mentations may differ for many reasons (e.g. due                    depicted in Figure 2.a, in which “C” and “B” re-
+   9
+                                                                    spectively stand for characters and blocks in the
+    We also tested a greedy decoding, in which the most likely
+                                                                      10
+label for each time step is chosen to obtain the output sequence.        Selecting the candidates with the closest number of blocks
+However, this approach did not prove effective.                     among the source and target n-best lists had negligible effects.
+caption and subtitle. When the number of caption
+and subtitle blocks is different (Figure 2.b), the tar-
+get segmentation is discarded and replaced with the
+caption segmentation. In this case, line and block
+boundaries (<eol>/<eob>) are inserted in the tar-
+get side by matching the number of characters each
+line/block has in the caption. If the insertion falls
+in the middle of a word, the <eol>/<eob> is ap-
+pended to the word. This approach has two main             Figure 3: Example of Levenshtein-based projection.
+weaknesses. First, it assumes that, when captions
+and subtitles have the same number of blocks, these       Semantic-based Projection (SEM) The third
+blocks contain the same linguistic content, while         method projects the predicted source-side times-
+this is not guaranteed. Second, it ignores the subti-     tamps on target blocks by looking at the seman-
+tle segmentation in ∼20% of the cases.                    tic content of the generated captions and subti-
+                                                          tles. The method is based on SimAlign (Jalili Sa-
+                                                          bet et al., 2020), which combines semantic em-
+Levenshtein-based Projection (LEV) To over-               beddings from fastText (Bojanowski et al., 2017),
+come the above limitations, our second method             VecMap (Artetxe et al., 2018), mBERT,11 and
+exploits the Levenshtein distance-based alignment         XLM-RoBERTa (Conneau et al., 2020) to align
+(Levenshtein, 1966) between captions and subti-           source and target texts at the word level. Specif-
+tles. This method estimates the target-side times-        ically, we first align captions and subtitles word
+tamps from the source-side timestamps without             by word (<eol>/<eob> included) with SimAlign.
+ever altering the original target-side segmentation.      Then, when all <eob>s of a subtitle are aligned
+First, all the non-block characters are masked with       with <eob>s in the caption (66% of the cases),
+a single symbol (“C”). For instance, “This is a           we assign the corresponding timestamp (Figure 4).
+block <eob>” is converted into “CCCCCCCCC-                Otherwise, i.e. when at least one <eob> in the
+CCCCCCB”, where “B” stands for <eob>. Then,               subtitle is aligned with a caption word or <eol>
+the masked caption and subtitle are aligned with          or is not aligned at all, one of the two previous
+the weighted version of Levenshtein distance, in          methods is applied as a fallback solution.
+which the substitution operation is forbidden so
+as to avoid the replacement of a character with a
+block and vice versa. If the positions of a block
+in the aligned caption and subtitle match, its cap-
+tion timestamp is directly assigned to the subtitle
+block. If they do not match, the timestamps of
+the subtitle blocks are estimated from the caption
+timestamps based on the alignment of “B”s and
+the number of characters. For instance, given the             Figure 4: Example of Semantic-based projection.
+caption “CCCBCCCCBCCCCCB” and the subti-
+tle “CCCCCCBCCBCCCB”, the optimal source-
+target alignment with the corresponding timestamp
+                                                          4     Data
+calculation is shown in Figure 3. In detail, the          4.1    Training Data
+first subtitle block (CCC-CCC-B) is matched with
+the first two caption blocks (CCCBCCCCB) and              For the comparison between cascade and direct
+the corresponding timestamp (00:01,5) is di-              architectures (§6.2), we train the models in a con-
+rectly mapped. This also happens with the times-          trolled and easily reproducible data setting by us-
+tamp 00:02,5 of the last caption (BCC-CCCB)               ing MuST-Cinema v1.1, the only publicly available
+and subtitle block (CCCB). For the second sub-            subtitling corpus also containing the source speech.
+title block (CCB), the timestamp (00:01,9) is             It covers one general domain (TED talks), and 7
+estimated proportionally from the caption (BCC-           language pairs, namely en→{de, es, fr, it, nl, pt,
+CCCB) using the character ratio between the or-             11
+                                                               https://github.com/google-research/bert/blob/master/
+ange block and the orange + green blocks.                 multilingual.md
+ Dataset      de es fr it nl pt ro                                 adopt both the original audio segmentation (for re-
+ MuST-Cinema 388 479 469 441 421 364 410                           producibility and for the sake of comparison with
+ Europarl-ST  75 74 -     -   -   -   -                            previous and future work) and more realistic auto-
+ CoVoST2     412 412 -    -   -   -   -                            matic segmentation obtained with SHAS (Tsiamas
+ CommonVoice 885 885 -    -   -   -   -
+ TEDlium     444 444 -    -   -   -   -
+                                                                   et al., 2022). Notice that this audio segmentation is
+ VoxPopuli   519 519 -    -   -   -   -                            a completely different task from determining subti-
+                                                                   tle boundaries. Its only goal is splitting long audio
+      Table 1: Number of hours of the training sets.               files into smaller chunks (or utterances) that can
+                                                                   be processed by ST systems, limiting performance
+                                                                   degradation due to information loss caused by sub-
+ro}. The number of hours in the training set of each
+                                                                   optimal splits (e.g., in the middle of a sentence). In
+language pair is shown in the first row of Table 1.
+                                                                   general, each resulting utterance contains multiple
+    For the comparison with production tools (§6.3),
+                                                                   subtitle blocks. For instance, in the MuST-Cinema
+we experiment in a more realistic unconstrained
+                                                                   training set there are ∼2.5 blocks per utterance,
+data scenario and we focus on en→de, and
+                                                                   even though utterances are quite short (6.4s on av-
+en→es.12 For training, we use MuST-Cinema,
+                                                                   erage). When automatic segmentation methods like
+two ST datasets – Europarl-ST (Iranzo-Sánchez
+                                                                   SHAS are applied, this ratio significantly increases,
+et al., 2020) and CoVoST2 (Wang et al., 2020b) –
+                                                                   as audio segments are typically much longer, with
+and three ASR datasets – CommonVoice (Ardila
+                                                                   many segments lasting between 14 and 20 seconds
+et al., 2020), TEDlium (Hernandez et al., 2018)
+                                                                   (Gaido et al., 2021b; Tsiamas et al., 2022).
+and VoxPopuli (Wang et al., 2021). We trans-
+                                                                      For out-of-domain evaluations, we introduce the
+late the ASR corpora with the Helsinki-NLP MT
+                                                                   two new (en→{de,es}) test sets described below,
+models (Tiedemann and Thottingal, 2020) and
+                                                                   which we also segment with SHAS.
+filter out data with a very high or low tran-
+script/translation character ratio, as per (Gaido                  EC Short Clips The first test set is composed of
+et al., 2022). The use of automatic translations                   short videos from the Audiovisual Service of the
+as targets, also known as sequence-level knowl-                    European Commission (EC)13 recorded between
+edge distillation (Kim and Rush, 2016), is a pop-                  2016 and 2022. These informative clips have an
+ular data augmentation method used in the most                     average duration of 2 minutes and cover various
+recent IWSLT evaluation campaigns (Anastasopou-                    topics discussed in EC debates such as economy,
+los et al., 2021, 2022) to enhance the performance                 environment, and international rights. This bench-
+of ST systems. Since none of the training sets, ex-                mark presents several additional difficulties com-
+cept for MuST-Cinema, includes the subtitle bound-                 pared to TED talks since the videos often contain
+aries (<eob> and <eol>) in the target translation,                 multiple speakers, and background music is some-
+we automatically insert them by employing the                      times present during the speech. We selected the
+publicly-released multimodal and multilingual seg-                 videos with the highest subtitle conformity (at least
+menter by Papi et al. (2022). The segmenter takes                  80% of the subtitles conforming to 42 CPL, and
+the source audio and the unsegmented text as in-                   75% conforming to 21 CPS), and removed subti-
+put and outputs the segmented text i.e., containing                tles describing on-screen text. This resulted in 27
+<eob> and <eol>. By doing this, we can train                       videos having a total duration of 1 hour. The target
+our system to jointly translate from speech and seg-               srt files contain ∼5,000 words per language.
+ment into subtitles without the need for manually-
+curated subtitle targets, which are hard to find and               EuroParl Interviews The second test set is com-
+costly to create. The number of training hours is                  piled from publicly available video interviews from
+reported in Table 1.                                               the European Parliament TV14 (2009-2015). We
+                                                                   selected 12 videos of 1 hour total duration, amount-
+4.2    Test Data                                                   ing to ∼6,500 words per target language. The
+The models are tested in both in-domain and out-                   videos present multiple speakers and sometimes
+of-domain conditions. For in-domain experiments,                   contain short interposed clips with news or narra-
+we use the MuST-Cinema test set, for which we                      tives. Apart from the more challenging source au-
+   12                                                                13
+      We select these two language pairs due to, respectively, a          https://audiovisual.ec.europa.eu/
+                                                                     14
+different and similar word ordering with respect to the source.           https://www.europarltv.europa.eu/
+dio properties compared to the clean single-speaker           System                     Num. params
+TED talks, here the target subtitles are not verbatim         Direct                       124.6M
+and demonstrate a high degree of compression and              Cascade                      341.9M
+reduction. As a consequence, the CPL and CPS                    - ASR                      116.4M
+conformity is very high (∼100%) but this comes                  - Audio forced aligner       9.7M
+at the cost of being more difficult for automatic               - Segmenter                 40.6M
+                                                                - Multilingual MT          175.2M
+systems to perfectly match the non-verbatim trans-
+lations. Nonetheless, to achieve real progress in
+                                                        Table 2: Number of parameters for the direct (both
+automatic subtitling, it is particularly relevant to    multilingual and monolingual) and cascade systems.
+evaluate automatic systems on realistic and chal-
+lenging benchmarks like the ones we provide.
+                                                        malization (CMVN) and SpecAugment (Park et al.,
+5     Experimental Settings                             2019) are applied during training, as per Fairseq-ST
+                                                        default settings. The vocabularies are based on Sen-
+5.1    Training Settings
+                                                        tencePiece models (Sennrich et al., 2016) with size
+Our systems are implemented on Fairseq-ST (Wang         8,000 for the source language. For the multilingual
+et al., 2020a), following the default settings unless   model trained on MuST-Cinema, a shared vocab-
+stated otherwise. The input is represented by 80        ulary is built with a size of 16,000 while, for the
+audio features extracted every 10ms with sample         two models developed to compare with production
+window of 25 and pre-processed by two 1D con-           tools, we build German and Spanish vocabularies
+volutional layers with stride 2 to reduce the input     with a size of 16,000 subwords each. The ASR
+length by a factor of 4. All segments longer than       of our cascade model is trained using the same
+30s in the training set are filtered out to speed up    source language vocabulary of size 8,000 used in
+training. The models are based on encoder-decoder       the translation setting. The MT model is trained
+architectures and composed by a stack of 12 Con-        using the standard hyper-parameters of the Fairseq
+former encoder layers and 8 Transformer decoder         multilingual MT task (Ott et al., 2019), with the
+layers. We apply CTC loss to the 8th encoder layer      same source and target vocabularies of the ST task.
+and use its predictions to compress the input se-          For all models, we stop the training when the
+quences to reduce RAM consumption (Liu et al.,          validation loss does not improve for 10 epochs and
+2020b; Gaido et al., 2021a). Both the Conformer         the final models are obtained by averaging 7 check-
+and Transformer layers have a 512 embedding di-         points (the best, 3 preceding and 3 succeeding).
+mension and 2,048 hidden units in the linear layer.     Training is performed on 4 NVIDIA A100 (40GB
+We set dropout to 0.1 in the linear, attention, and     RAM), with 40k max tokens per mini-batch and
+convolutional modules. In the convolutional mod-        an update frequency of 2, except for the MT mod-
+ules, we also set a kernel size of 31 for the point-    els for which 8 NVIDIA K80 (12GB RAM) are
+and depth-wise convolutions.                            used with 4k max tokens and an update frequency
+   For the comparison between cascade and direct        of 1. Table 2 lists the total number of parameters
+architectures, we train a one-to-many multilingual      of our direct models, showing that it is ∼1/3 of the
+ST model that prepends a token representing the se-     cascade system used as a term of comparison.
+lected target language for decoding (Inaguma et al.,
+2019) on all the 7 languages of MuST-Cinema.            5.2   Terms of Comparison
+Conversely, for the comparison with production          We compare our direct ST system both with a cas-
+tools, we develop a dedicated ST model for each         cade pipeline trained under the same data condi-
+target language (de, es). For inference, we set the     tions and with production tools.
+beam size to 5 for both subtitles and captions.
+   We train with Adam optimizer (Kingma and             Cascade We build an in-domain cascade com-
+Ba, 2015) (β1 = 0.9, β2 = 0.98) for 100,000             posed of: an ASR, an audio forced aligner, a seg-
+steps. The learning rate increases linearly up to       menter, and an MT system. The ASR has the
+0.002 for the first 25,000 warm-up steps and then       same architecture of our ST system (Conformer
+decays with an inverse square root policy, apart        encoder + Transformer decoder), and it is trained
+from fine-tunings, where it is the fixed value 0.001.   on MuST-Cinema transcripts without <eob> and
+Utterance-level Cepstral Mean and Variance Nor-         <eol>. The audio forced aligner used to estimate
+the timestamps (Gretter et al., 2021) is based on       We adopt the cased and with punctuation version
+the Kaldi15 acoustic model. The subtitle segmenter      of the metric since these aspects are crucial for
+is the same multimodal segmenter we used to seg-        the quality and comprehension of the subtitles.
+ment the training data for the direct system (§4.1).    Next, specifically for translation quality, we use
+The MT is a multilingual model trained on the           SacreBLEU (Post, 2018),22 on texts from which
+MuST-Cinema (transcript, translation) pairs with-       <eol> and <eob> have been removed. The qual-
+out <eob> and <eol>. The pipeline works as              ity of segmentation into subtitles is evaluated with
+follows. The audio is first transcribed by the ASR      Sigma from the EvalSub toolkit (Karakanta et al.,
+and word-level timestamps are estimated with the        2022). Since BLEU and Sigma require the same au-
+forced aligner. Then, the transcript is segmented       dio segmentation between reference and predicted
+into captions with the segmenter and each block         subtitles, we re-align the predictions in case of
+timestamp is obtained by averaging the end time         non-perfect alignment with the mWERSegmenter
+of the word before an <eob> and the start time          (Matusov et al., 2005). Lastly, to check the spatio-
+of the word after it. The segmented text is then        temporal compliance described in §2.2, we com-
+split into sentences according to the <eob> and,        pute CPL conformity as the percentage of lines not
+finally, these sentences are translated by the MT.      exceeding 42 characters, and CPS conformity as
+The <eob>s are automatically re-inserted at the         the percentage of subtitle blocks having a maxi-
+end of each sentence while <eol>s are added to          mum reading speed of 21 characters per second.23
+the subtitle translation using the same segmenter.      Confidence intervals (CI) are computed with boot-
+                                                        strap resampling (Koehn, 2004).
+Production Tools As a term of comparison for
+the unconstrained data condition, we use produc-        6        Results
+tion tools for automatic subtitling. These tools take
+audio or video content as input and return the subti-   In this section, we first (§6.1) choose the best times-
+tles in various formats, including srt. We test three   tamp projection method among those introduced
+online tools,16 namely: MateSub,17 Sonix,18 and         in §3.3. Then (§6.2), we compare the cascade and
+Zeemo.19 We also compare with the AppTek subti-         direct approaches trained in the same data condi-
+tling system,20 a cascade architecture whose ASR        tions. Lastly (§6.3), we show that our direct model,
+component is equipped with a neural model that          even though trained in laboratory settings, is com-
+predicts the subtitle boundaries before feeding the     petitive with production tools. In addition, in Ap-
+transcripts to the MT component (Matusov et al.,        pendix A, we analyze the performance of the CTC-
+2019). For this system, two variants of the MT          segmentation algorithm for timestamp estimation
+model are evaluated: a standard model and a model       compared to forced aligner tools.
+specifically trained to obtain shorter translations     6.1       Timestamp Projection
+in order to better conform to length requirements
+(Matusov et al., 2020). Since we are not interested     The quality of source-to-target timestamp projec-
+in comparing the tools with each other, all system      tion (§3) is crucial to correctly estimate the target-
+scores are anonymized.                                  side timestamps and, in turn, to produce good sub-
+                                                        titles. To select the best strategy, we compare the
+5.3    Evaluation                                       methods in §3.3 using the constrained model on the
+Translation quality, timing, and segmentation of        MuST-Cinema test sets for en→{de, es}. To test
+subtitles are measured with multiple metrics. First,    the robustness of the various methods when gold-
+we compute SubER (Wilken et al., 2022),21 a tai-        segmented audio is not available, we also report
+lored TER-based metric (the lower, the better) that     the results using the automatic audio segmentation
+scores the overall subtitle quality by considering      in addition to that obtained using the gold one.
+translation, segmentation and timing altogether.            Results are shown in Table 3. BLEU is not
+                                                        reported because the translated text is always
+  15
+     https://github.com/kaldi-asr/kaldi                 the same, regardless of the timestamp projection
+  16
+     All outputs were collected in August 2022.
+  17                                                        22
+     https://matesub.com/                                    case:mixed|eff:no|tok:13a|smooth:exp|version:2.3.1
+  18                                                        23
+     https://sonix.ai                                       We used version 1.1 of the script adopted for the
+  19
+     https://zeemo.ai/                                  IWSLT subtitling task (https://iwslt.org/2023/subtitling):
+  20
+     https://www.apptek.com/                            https://github.com/hlt-mt/FBK-fairseq/blob/master/
+  21
+     Version 0.2.0.                                     examples/speech_to_text/scripts/subtitle_compliance.py.
+                                    en-de                                              en-es
+    Model       SubER (↓)     Sigma (↑) CPL (↑) CPS (↑) SubER (↓)                 Sigma (↑) CPL (↑)           CPS (↑)
+                                            Gold audio segmentation
+    Baseline       63.5          65.6       77.7      64.4       52.0                70.4          80.7         68.0
+    BWP            60.8          75.6       86.1      64.0       48.6                78.5          90.9         66.9
+    LEV            58.7          78.8       88.8      65.4       46.7                81.1          93.9         68.4
+    SEM            60.7          75.5       88.6      63.7       48.6                78.8          94.0         65.5
+                                          Automatic audio segmentation
+    Baseline       66.9          62.0       78.2      70.5       55.7                66.0          79.9         75.1
+    BWP            62.8          73.3       86.2      70.3       51.8                75.9          89.6         73.5
+    LEV            60.3          78.5       88.9      72.1       48.5                80.6          94.2         76.1
+    SEM            62.8          75.8       88.9      69.7       51.4                78.3          94.2         72.9
+
+        Table 3: Comparison of timestamp projection methods on the MuST-Cinema en→{de, es} test set.
+
+
+method. We also report, as a baseline, a method              audio according to speakers’ pauses, while the man-
+that completely ignores the target segmentation and          ual segmentation delimits speech boundaries more
+always maps the caption segmentation onto the sub-           aggressively than the automatic one. In our case,
+title as in BWP when the number of caption and               manual segmentation results in audio segments that
+subtitle blocks is different (§3.3). For the SEM             are about 2% shorter than those obtained with the
+method, if the source-target alignment is not found          automatic segmentation, thus “forcing” the gener-
+by SimAlign, the LEV method is applied instead.24            ated subtitles to appear on screen for a shorter time,
+    The results highlight the superiority of the LEV         which in turn leads to a higher reading speed.
+method, which outperforms the others on almost all
+metrics, with similar trends for both language pairs.        6.2    Cascade vs. Direct
+The gap is more marked in the realistic scenario of          After selecting LEV as our best timestamp projec-
+automatically-segmented audio, likely due to the             tion method, we evaluate cascade and direct ST
+fact that the audio segments produced by SHAS are            systems trained in the same data condition. Before
+longer than the manually-annotated ones (8.6s vs             this, to ensure the competitiveness of our cascade
+5.5s). As such, each audio segment contains more             baseline, we compare it with the results obtained
+blocks to align, so the difference between the meth-         on the MuST-Cinema test set by the other cascade
+ods emerges more clearly. The low scores obtained            systems presented in literature, namely: en→{de,
+by the baseline confirm that the caption segmenta-           fr} by Karakanta et al. (2021), and en→fr by Xu
+tion is not optimal for the target language. Further-        et al. (2022). As these works report only BLEU
+more, SEM yields results that are either comparable          with breaks, that is BLEU computed including also
+to or slightly better than those obtained by BWP,            <eob> and <eol>, we compare our cascade base-
+especially in terms of Sigma and CPL, while being            line with them on that metric.25 Although these
+always worse than LEV. In addition, SEM exhibits             works leverage large additional training corpora
+lower CPS conformity even compared to the base-              for both ASR (e.g. LibriSpeech – Panayotov et al.
+line. Consequently, its performance suggests that            2015) and MT (e.g. OPUS – Tiedemann 2016 –
+semantically-motivated approaches are not the best           and WMT-14 – Bojar et al. 2014), our cascade
+solution for timestamp projection.                           trained only on MuST-Cinema performs on par
+    Focusing on the LEV method, we observe that              with them. It scores 20.2 on German and 26.2 on
+segmentation quality (higher Sigma) and overall              French, which are similar or even better than, re-
+subtitle quality (lower SubER) are slightly better           spectively, 19.9 and 26.9 of (Karakanta et al., 2021),
+when the gold segmentation is used, as expected.             and 25.8 on French of (Xu et al., 2022). These re-
+Conversely, CPS conformity is higher with the au-            sults confirm the strength of our baselines, and the
+tomatic audio segmentation. This counter-intuitive           soundness of our experimental settings.
+result can be explained as follows: audio segmen-               Table 4 reports the scores of the constrained
+tation not only splits but sometimes also cuts the           direct and cascade models. The overall subtitle
+   24                                                           25
+      We also applied the baseline and the BWP method as a         <eob> and <eol> are considered as a single token and
+fallback method for SEM but it led to worse results.         replaced, respectively, with § and µ as in the EvalSub toolkit.
+Sys.       en-de           en-es          en-fr           en-it           en-nl           en-pt           en-ro       Avg.
+                                                          SubER (↓)
+Casc. 64.2 (64.2±2.4) 50.5 (50.5±2.2) 57.0 (57.0±1.8) 54.2 (54.2±1.7) 52.8 (52.8±1.8) 49.7 (49.7±1.7) 52.7 (52.7±2.0) 54.4
+Dir. 58.7 (58.7±2.3) 46.7 (46.7±2.1) 52.9 (52.9±1.7) 50.4 (50.4±1.7) 47.4 (47.4±1.9) 44.6 (44.6±1.7) 48.5 (48.5±2.1) 49.9
+                                                           BLEU (↑)
+Casc. 18.9 (18.9±1.4) 32.4 (32.4±1.8) 25.1 (25.1±1.5) 26.0 (26.0±1.6) 25.8 (25.8±1.5) 31.4 (31.4±1.7) 28.4 (28.3±1.6) 26.9
+Dir. 22.1 (22.1±1.6) 35.9 (35.8±1.9) 28.0 (28.0±1.6) 29.6 (29.6±1.8) 31.6 (31.6±1.8) 36.8 (36.7±1.7) 31.9 (31.8±1.8) 30.8
+                                                           Sigma (↑)
+Casc. 79.5 (79.5±2.0) 80.9 (80.9±1.5) 84.0 (84.0±1.7) 83.8 (83.8±1.6) 77.5 (77.4±1.8) 81.2 (81.2±1.7) 86.4 (86.4±1.5) 81.9
+Dir. 78.8 (78.8±2.0) 81.1 (81.1±1.5) 84.1 (84.1±1.7) 85.1 (85.1±1.5) 83.1 (83.1±1.6) 84.5 (84.4±1.4) 85.3 (85.3±1.4) 83.1
+                                                            CPL (↑)
+Casc. 81.8 (81.8±1.9) 83.4 (83.3±1.8) 85.2 (85.2±1.7) 81.4 (81.4±1.9) 83.3 (83.2±1.9) 78.1 (78.1±2.0) 53.3 (53.3±3.0) 78.1
+Dir. 88.9 (88.9±1.5) 94.0 (94.0±1.1) 91.9 (91.9±1.2) 89.3 (89.2±1.5) 84.0 (84.0±1.8) 88.2 (88.2±1.5) 92.1 (92.1±1.2) 89.8
+                                                            CPS (↑)
+Casc. 69.1 (69.1±2.6) 74.0 (73.9±2.7) 64.3 (64.3±2.9) 71.2 (71.2±2.8) 74.4 (74.4±2.5) 74.7 (74.7±2.6) 76.2 (76.2±2.4) 72.0
+Dir. 65.4 (65.4±2.7) 68.4 (68.3±2.7) 60.7 (60.8±2.8) 67.9 (67.9±2.6) 72.2 (72.2±2.6) 71.9 (71.8±2.7) 76.0 (75.9±2.4) 68.9
+
+Table 4: Cascade (Casc.) and direct (Dir.) results on all MuST-Cinema language pairs with 95% CI in parentheses.
+
+
+quality of the direct solution is significantly higher         sometimes close to or even longer than 100 char-
+compared to that of the cascade on all language                acters on all language pairs. In contrast, most of
+pairs, with a SubER decrease of 3.8-5.5 points, cor-           the CPL violations of the direct system are caused
+responding to an ∼8% improvement on average.                   by lines shorter than 60 characters, and lines never
+Since SubER measures translation, segmentation                 exceed 70 characters. The trend for CPS is instead
+and timestamp quality altogether, to disentangle the           different, since the cascade generates subtitles with
+contribution of each of these aspects we leverage              a higher conformity to the 21-CPS reading speed
+the other metrics. The higher Sigma of our system              (72.0 vs 68.9). This can be partially explained by
+(+1.2 average improvement) demonstrates that the               looking at the generated timestamps: upon a man-
+joint generation of subtitle content and boundaries            ual inspection of 100 subtitles, we noticed that the
+results in superior segmentation. This finding cor-            direct model tends to assign the start times of the
+roborates previous research on the value of prosody            subtitles slightly after those of the cascade (within
+(see §2.3), and the ineffectiveness of projecting              100ms of difference), and end times slightly before
+caption segmentation onto subtitles, as done by                those of the cascade (mostly within 200ms). Over-
+cascade approaches (Georgakopoulou, 2019; Ko-                  all, on the MuST-Cinema test sets, this leads to a
+ponen et al., 2020). The sub-optimal placement of              total of ∼2,940s with subtitles on screen for the
+block boundaries in the cascade system can also                cascade, and ∼2,850s for the direct (∼3% lower).
+account for the superior translation quality of our               To sum up, our direct system proves to be the
+method (+3.9 BLEU average improvement): as                     best choice to address the automatic subtitling task
+the MT component translates the caption block-by-              in the constrained data condition, reaching better
+block, inaccurate boundaries can impede access to              translation quality and more well-formed subtitles.
+information required for proper translation.                   Our results also indicate that improving the reading
+   Looking at the conformity metrics, the direct               speed of the generated subtitles is one of the main
+system complies with the length requirement of                 aspects on which to focus future works.
+42 characters (CPL) in almost 90% of cases while
+                                                               6.3    Comparison with Production Tools
+the cascade system does so in only 78.1%. This
+difference is explained by the higher number of                To test our approach in more realistic conditions,
+<eol> generated by the direct model (10-15%                    we train our models on several openly-available
+more than the cascade), although being still lower             corpora (unconstrained condition) and compare
+than that of the reference (8-10% less). According             them with production tools, which represent very
+to the statistics computed on the outputs of the two           challenging competitors as they can leverage large
+systems, the cascade does not only have a higher               proprietary datasets. We focus on two language
+average number of characters per line (32 vs. 29),             pairs (en→{de, es}) for both the in-domain MuST-
+but its variance is 1.5-2 times greater, with lines            Cinema, and on the two out-of-domain EC Short
+                                                         en-de
+           Model         SubER (↓)         BLEU (↑)          Sigma (↑)          CPL (↑)           CPS (↑)
+           System 1     66.9 (66.9±2.8)   20.1 (20.2±1.5)  71.7 (71.6±2.4)   100 (100±0.0)     58.7 (58.6±3.1)
+           System 2     61.5 (61.5±2.4)   22.3 (22.2±1.6)  71.8 (71.8±2.3)   100 (100±0.0)     76.2 (76.2±2.7)
+           System 3     68.1 (68.1±1.5)   13.5 (13.5±1.2)  62.1 (62.0±2.6)   91.6 (91.7±1.4)   89.3 (89.3±1.8)
+           System 4     67.5 (67.1±7.3)   23.3 (23.2±1.7)  57.9 (57.9±2.2)   96.4 (96.4±0.9)   83.7 (83.7±2.3)
+           System 5     66.8 (66.8±2.9)   19.5 (19.5±1.5)  74.0 (74.0±2.0)   44.1 (42.8±3.0)   50.2 (50.2±3.1)
+           Ours         59.9 (59.9±3.2)   23.4 (23.4±1.6)  77.9 (78.0±2.1)   86.9 (86.9±1.6)   68.6 (68.6±2.7)
+                                                         en-es
+           Model         SubER (↓)         BLEU (↑)          Sigma (↑)          CPL (↑)           CPS (↑)
+           System 1     52.2 (52.2±2.7)   33.4 (33.3±1.8) 76.9 (76.9±1.9)    100 (100±0.0)     64.6 (64.6±2.9)
+           System 2     51.3 (51.2±2.4)   32.7 (32.6±1.8) 77.1 (77.0±2.0)    100 (100±0.0)     77.6 (77.6±2.5)
+           System 3     58.3 (58.3±1.7)   23.3 (23.2±1.4) 66.1 (66.0±2.3)    94.1 (94.1±1.2)   87.1 (87.1±2.0)
+           System 4     53.8 (53.8±4.7)   35.3 (35.3±2.0) 65.7 (65.7±1.8)    81.3 (81.3±2.2)   86.2 (86.1±2.2)
+           System 5     64.6 (64.6±2.0)   18.6 (18.6±1.3) 79.3 (79.3±1.9)    48.5 (48.5±3.0)   63.0 (62.9±2.8)
+           Ours         46.8 (46.7±2.2)   37.4 (37.5±2.0) 81.6 (81.7±1.5)    93.2 (93.3±1.1)   74.6 (74.6±2.5)
+
+                   Table 5: Unconstrained results on MuST-Cinema with 95% CI in parentheses.
+
+
+Clips and EuroParl Interviews test sets. We feed              System 1 and 5 but it is worse than System 2, 3, and
+all systems with the full test audio clips, so each           4 on both language directions, highlighting again
+system has to segment its audio. Only in the case             the need to improve this aspect in future work.
+of EC Short Clips, and EuroParl Interviews, we
+clean the audio using Veed26 before processing it,            EC Short Clips This out-of-domain test set
+for the sake of a fair comparison with production             presents additional difficulties compared to TED
+tools that have similar procedures.27 The impact of           talks, namely the presence of multiple speakers and
+audio cleaning is analyzed in Appendix B.                     background music during speech. It is worth men-
+                                                              tioning that our direct ST models have not been
+MuST-Cinema The results of the unconstrained                  trained to be robust to these phenomena, as they
+models on the in-domain MuST-Cinema test set                  are not present in the training data, whereas produc-
+are shown in Table 5. Compared to production                  tion tools are designed to deal with any condition,
+tools, our system shows better translation and seg-           and may have dedicated modules to handle them.
+mentation quality as well as a significantly better              Nevertheless, the results in Table 6 show that,
+overall quality on both languages. Gains in BLEU              even in these challenging conditions, our direct ST
+are more evident in Spanish, where we obtain a                models are competitive with production tools on
+∼6% improvement compared to the second-best                   BLEU, Sigma, and SubER. Indeed, there is no clear
+model (System 4). Also, considerable Sigma im-                winner between the systems as the best score for
+provements are observed with gains of 5.3-34.5%               each metric is obtained by a different model, which
+for German and 2.9-24.2% for Spanish, which are               also varies across languages. Looking at the con-
+in line with SubER improvements of, respectively,             formity constraints, Systems 1, 2, and 4 achieve a
+2.6-12.0% and 8.8-27.6%. A perfect CPL confor-                perfect CPL conformity (100%), while ours is com-
+mity is reached by System 1 and 2 for both lan-               parable with System 3 and better than System 5.
+guages, while our system is on par with System 3              This difference is likely motivated by the number
+on en-es and falls slightly behind System 3 and 4             of <eol> inserted by our system, which is consid-
+on en-de, with a ∼90% average conformity for the              erably lower than that of System 4 (368 vs. 635 for
+two language pairs. System 5 is by far the worst, as          German and 451 vs. 594 for Spanish). Instead, the
+it violates the 42 CPL constraint in more than 50%            results for CPS conformity follow the same trend
+of the lines. As for CPS conformity, we observe               observed in the constrained data condition (§6.2).
+that our system achieves better scores compared to               Even though this scenario features completely
+  26
+                                                              different domain and audio characteristics, some
+     https://www.veed.io/.
+  27
+     E.g.,           see       https://www.apptek.com/post/
+                                                              trends are in line with the results shown in Table
+asr-in-captions-accessibility-series-article-7 and https:     5. System 3 always achieves the best CPS confor-
+//sonix.ai/articles/how-to-remove-background-audio-noise.     mity, while Systems 1, 2, and 4 achieve perfect
+                                                      en-de
+         Model        SubER (↓)         BLEU (↑)          Sigma (↑)          CPL (↑)           CPS (↑)
+         System 1    63.0 (63.0±2.4)   23.8 (23.8±1.9)  71.6 (71.5±2.7)   100 (100±0.0)     76.1 (76.1±2.8)
+         System 2    60.8 (60.8±1.8)   22.1 (22.1±1.9)  67.2 (67.1±2.9)   100 (100±0.0)     91.1 (91.1±1.9)
+         System 3    59.0 (58.9±1.9)   25.0 (25.0±1.9)  70.4 (70.4±2.8)   84.6 (84.6±1.9)   95.4 (95.4±1.4)
+         System 4    61.5 (61.5±3.3)   28.2 (28.3±2.0)  59.4 (59.4±2.2)   100 (100±0.0)     94.9 (95.0±1.5)
+         System 5    62.4 (62.4±2.2)   24.2 (24.2±1.8)  71.3 (71.2±2.2)   39.8 (39.7±3.4)   71.3 (71.3±3.3)
+         Ours        59.9 (59.9±2.2)   25.3 (25.3±1.9)  70.8 (70.7±2.4)   81.3 (81.3±2.2)   79.9 (80.0±2.7)
+                                                      en-es
+         Model        SubER (↓)         BLEU (↑)          Sigma (↑)          CPL (↑)           CPS (↑)
+         System 1    52.9 (52.9±1.8)   33.7 (33.7±1.8) 76.0 (75.9±2.2)    100 (100±0.0)     80.4 (80.3±2.8)
+         System 2    51.7 (51.6±1.6)   32.2 (32.3±1.9) 75.6 (75.6±2.2)    100 (100±0.0)     93.5 (93.5±1.7)
+         System 3    49.7 (49.7±1.8)   35.5 (35.5±1.8) 74.9 (74.9±1.9)    87.3 (87.4±1.8)   95.3 (95.3±1.4)
+         System 4    50.2 (50.2±2.2)   39.6 (39.6±1.9) 61.9 (61.9±1.8)    100 (100±0.0)     93.4 (93.4±1.4)
+         System 5    64.9 (64.9±1.6)   21.9 (21.9±1.5) 79.7 (79.6±2.0)    41.7 (41.6±3.3)   73.1 (73.0±3.2)
+         Ours        52.7 (52.7±2.0)   34.8 (34.9±2.0) 72.6 (72.7±2.0)    88.6 (88.5±1.6)   79.1 (79.0±2.6)
+
+                 Table 6: Unconstrained results on EC Short Clips with 95% CI in parentheses.
+
+                                                      en-de
+         Model        SubER (↓)         BLEU (↑)          Sigma (↑)          CPL (↑)           CPS (↑)
+         System 1    84.9 (85.0±2.4)   12.3 (12.3±1.1)  64.8 (64.8±2.8)   100 (100±0.0)     67.6 (67.7±2.8)
+         System 2    78.4 (78.4±2.0)   13.2 (13.2±1.1)  63.9 (63.9±2.9)   100 (100±0.0)     79.8 (79.8±2.3)
+         System 3    78.1 (78.1±1.9)   13.6 (13.6±1.1)  69.6 (69.6±2.8)   86.9 (86.9±1.6)   93.2 (93.3±1.4)
+         System 4    80.1 (80.1±2.7)   15.8 (15.8±1.3)  56.9 (56.9±2.8)   100 (100±0.0)     83.8 (83.9±2.2)
+         System 5    85.1 (85.1±1.9)   11.4 (11.4±1.1)  69.8 (69.8±2.5)   44.4 (44.4±2.8)   59.2 (59.3±2.7)
+         Ours        80.3 (80.3±2.4)   12.5 (12.5±1.1)  70.0 (70.0±2.8)   80.9 (81.0±1.9)   68.8 (68.8±2.5)
+                                                      en-es
+         Model        SubER (↓)         BLEU (↑)          Sigma (↑)          CPL (↑)           CPS (↑)
+         System 1    75.5 (75.5±2.3)   19.8 (19.8±1.3) 72.7 (72.7±2.2)    100 (100±0.0)     72.7 (72.8±2.5)
+         System 2    71.4 (71.4±2.1)   20.9 (20.9±1.4) 73.8 (73.8±2.0)    100 (100±0.0)     81.4 (81.5±2.3)
+         System 3    70.0 (70.1±2.2)   20.8 (20.8±1.4) 72.8 (72.8±2.0)    90.5 (90.5±1.4)   93.7 (93.7±1.3)
+         System 4    68.6 (68.5±2.5)   25.4 (25.4±1.4) 61.6 (61.6±2.0)    100 (100±0.0)     91.5 (91.5±1.8)
+         System 5    80.8 (80.8±1.7)   13.0 (12.9±1.1) 77.3 (77.3±2.4)    52.1 (52.1±2.8)   67.4 (67.5±2.7)
+         Ours        72.3 (72.3±2.2)   20.8 (20.9±1.4) 70.4 (70.4±2.0)    90.1 (90.1±1.3)   76.9 (76.9±2.4)
+
+              Table 7: Unconstrained results on EuroParl Interviews with 95% CI in parentheses.
+
+
+CPL conformity on both languages. Moreover,                contains multiple speakers, and the target transla-
+although System 4 achieves the best translation            tions are not verbatim since they are compressed to
+quality (and it is the second best on MuST-Cinema,         perfectly fit the subtitling constraints (§2.2). This
+after our system), its segmentation quality (Sigma)        characteristic is very challenging for current au-
+is always the worst, indicating that its subtitles         tomatic subtitling tools, especially for our direct
+are not segmented in an optimal way to facilitate          model since it has not been trained on similar data.
+comprehension. All in all, these results suggest
+that each production tool has been optimized on a             The results are shown in Table 7. As on the EC
+different aspect of automatic subtitling (e.g. Sys-        test set, our system performs competitively with
+tem 3 has been optimized to achieve high CPS               production tools, even achieving the best Sigma for
+conformity). In contrast, our direct model, which          German. For CPL, instead, most systems have high
+has been trained without prioritizing any specific         length conformity, even reaching 100%. As already
+aspect, performs on average, also achieving com-           noticed on the other test sets, the CPL conformity is
+petitive results in out-of-domain scenarios.               strongly correlated with the number of <eol> in-
+                                                           serted by a system: our model has an average con-
+EuroParl Interviews EuroParl Interviews rep-               formity of 85.5% with only 451 <eol> inserted,
+resents the most difficult of the three test sets: it      nearly half of those inserted by System 1 (864),
+                System 1        System 2        System 3        System 4        System 5          Ours
+      en-de   72.0 (72.0±1.6) 67.2 (67.1±1.3) 69.0 (69.0±1.2) 70.1 (70.1±3.3) 71.9 (71.9±1.7) 67.0 (67.0±1.7)
+      en-es   60.3 (60.3±1.5) 58.2 (58.2±1.3) 59.8 (59.8±1.2) 57.8 (57.8±2.4) 70.2 (70.2±1.1) 57.2 (57.1±1.5)
+
+                     Table 8: SubER (↓) over the three test sets with 95% CI in parentheses.
+
+
+System 2 (711), and System 4 (774) that always             lighted that our approach represents a promising
+comply with the CPL constraint. CPS conformity             direction: although trained on a relatively limited
+shows the same trend as with the other test sets.          amount of data, our systems achieved comparable
+   Compared to the results in Tables 5 and 6, we can       quality with production tools, with improvements
+see that all systems struggle in achieving a compa-        in SubER ranging from 0.2 to 5.0 on en→de and
+rable overall subtitle quality (SubER), high-quality       from 0.6 to 13.0 on en→es over the three test sets.
+segmentations (Sigma), and, above all, high transla-
+tion quality (BLEU). The translation quality of all        A         Timestamp Extraction Method
+systems degrades by at least 10 BLEU compared              To validate the effectiveness of extracting source-
+to the values observed on the MuST-Cinema and              side timestamps with the CTC-based segmentation
+EC test sets. However, as previously mentioned,            algorithm, we conduct an ablation study, where
+these results are expected since the EuroParl Inter-       we replace it with the forced aligner tool of the
+views test set contains condensed translations of          Cascade architecture (§5.2). Table 9 reports the
+the source speech.                                         scores. The forced aligner tool (FA) achieves simi-
+   All in all, we can conclude that our direct ST          lar results compared to the CTC-based segmenta-
+model, even though not developed as a production-          tion algorithm (CTC), with a slightly worse SubER
+ready system (it is not trained on huge amounts of         (+0.1) on average on the three test sets. Moreover,
+data and different domains), is competitive with           it is important to highlight that our method does
+production tools. Indeed, considering the SubER            not require an external model. These findings sup-
+metric computed over the three test sets (Table 8),        port our choice and align with previous research
+our direct ST approach is the best on both German          by Kürzinger et al. (2020), which highlighted the
+(67.0) and Spanish (57.2). As only the scores of           competitiveness of the CTC-based segmentation
+System 2 fall within the confidence interval of our        approach compared to widely used forced aligners
+direct model in both cases, we can conclude that           (in their case, Gentle28 ).
+our model is on par with the best production system
+and outperforms the others in terms of SubER.                                   en-de          en-es
+                                                            Method                                       Avg.
+                                                                           MC ECSC EPI MC ECSC EPI
+7   Conclusions                                             CTC            59.9 59.9 80.3 46.8 52.7 72.3 62.0
+                                                            FA             59.7 60.3 80.7 46.7 52.7 72.2 62.1
+In this paper, we proposed the first approach based
+on direct speech-to-text translation models to fully       Table 9: SubER scores (↓) on MuST-Cinema test set
+automatize the subtitling process, including trans-        (MC), EC Short Clips (ECSC), and EuroParl Interviews
+                                                           (EPI) when the CTC-based audio segmentation (CTC)
+lation, segmentation into subtitles, and timestamp
+                                                           or the forced aligner (FA) method is used to extract the
+estimation. Experiments in constrained data con-           source-side timestamps.
+ditions on 7 language pairs demonstrated the po-
+tential of our approach, which outperformed the
+current cascade architectures with a ∼7% improve-          B         Effect of Background Noise
+ment in terms of SubER. In addition, to test the gen-
+                                                           The presence of background noise in the test
+eralisability of our findings across subtitling genres,
+                                                           sets complicates both the audio segmentation (per-
+we extended our evaluation setting by collecting
+                                                           formed with SHAS) and the generation with the
+two new test sets for en→{de, es} covering differ-
+                                                           direct ST model. For this reason, for the sake of
+ent domains, degrees of subtitle condensation, and
+                                                           a fair comparison with production tools, we used
+audio conditions. Finally, we compared our models
+                                                           Veed to remove the background noise from EC
+with production tools in unconstrained data condi-
+                                                           Short Clips and EuroParl Interviews, as mentioned
+tions on both existing benchmarks and the newly-
+                                                               28
+collected test sets. This comparison further high-                  https://github.com/lowerquality/gentle
+in §6.3. Table 10 shows the impact of background              Roldano Cattoni, Anna Currey, Georgiana Dinu,
+noise on the resulting subtitling quality. By com-            Kevin Duh, Maha Elbayad, Clara Emmanuel,
+paring 1. and 3., we notice that the presence of              Yannick Estève, Marcello Federico, Christian
+background noise causes an overall relative error             Federmann, Souhir Gahbiche, Hongyu Gong,
+increase of ∼5% on average over the two test sets             Roman Grundkiewicz, Barry Haddow, Benjamin
+and two language pairs. The degradation is caused             Hsu, Dávid Javorský, Vĕra Kloudová, Surafel
+both by the lower quality of the audio segmentation           Lakew, Xutai Ma, Prashant Mathur, Paul Mc-
+of SHAS and by worse outputs produced by the                  Namee, Kenton Murray, Maria Nǎdejde, Satoshi
+direct ST system, as the absence of noise during              Nakamura, Matteo Negri, Jan Niehues, Xing
+segmentation (2.) improves by an average of 1.7               Niu, John Ortega, Juan Pino, Elizabeth Salesky,
+SubER the results obtained without noise removal              Jiatong Shi, Matthias Sperber, Sebastian Stüker,
+(3.). Creating models robust to background noise,             Katsuhito Sudoh, Marco Turchi, Yogesh Virkar,
+though, is a task per se (Seltzer et al., 2013; Li            Alexander Waibel, Changhan Wang, and Shinji
+et al., 2014; Mitra et al., 2017) and goes beyond             Watanabe. 2022. Findings of the IWSLT 2022
+the scope of this work.                                       evaluation campaign. In Proceedings of the
+                                                              19th International Conference on Spoken Lan-
+ Noise            en-de     en-es                             guage Translation (IWSLT 2022), pages 98–157,
+                                    Avg.
+ Removed       ECSC EPI ECSC EPI                              Dublin, Ireland (in-person and online).
+ 1. Yes         59.9 80.3 66.3 72.3 52.7
+ 2. Only Segm. 61.4 82.0 68.4 73.9 56.4                     Antonios Anastasopoulos, Ondřej Bojar, Jacob Bre-
+ 3. No          63.1 81.7 69.5 75.3 58.1                      merman, Roldano Cattoni, Maha Elbayad, Mar-
+                                                              cello Federico, Xutai Ma, Satoshi Nakamura,
+Table 10: SubER scores (↓) on EC Short Clips (ECSC)
+                                                              Matteo Negri, Jan Niehues, Juan Pino, Eliza-
+and EuroParl Interviews (EPI) with background noise
+removal for: both the audio segmentation with SHAS
+                                                              beth Salesky, Sebastian Stüker, Katsuhito Sudoh,
+and the prediction of the direct ST system (1.); only the     Marco Turchi, Alexander Waibel, Changhan
+audio segmentation, but the noisy audio is fed as input       Wang, and Matthew Wiesner. 2021. FINDINGS
+to the direct ST model (2.); no noise removal (3.).           OF THE IWSLT 2021 EVALUATION CAM-
+                                                              PAIGN. In Proceedings of the 18th Interna-
+                                                              tional Conference on Spoken Language Transla-
+Acknowledgements                                              tion (IWSLT 2021), pages 1–29, Bangkok, Thai-
+We acknowledge the support of the PNRR project                land (online).
+FAIR - Future AI Research (PE00000013), under
+                                                            Andrei Andrusenko, Rauf Nasretdinov, and Alek-
+the NRRP MUR program funded by the NextGener-
+                                                              sei Romanenko. 2022. Uconv-conformer: High
+ationEU. The authors thank Marco Matassoni (and
+                                                              reduction of input sequence length for end-
+the SpeechTek unit at FBK) for their help in pro-
+                                                              to-end speech recognition. arXiv preprint
+viding forced aligners, and Evgeny Matusov (and
+                                                              arXiv:2208.07657.
+AppTek) for sharing their production system out-
+puts, as well as the anonymous reviewers for their          Ebrahim Ansari, Amittai Axelrod, Nguyen Bach,
+insightful comments that improved the manuscript.             Ondřej Bojar, Roldano Cattoni, Fahim Dalvi,
+                                                              Nadir Durrani, Marcello Federico, Christian Fe-
+                                                              dermann, Jiatao Gu, Fei Huang, Kevin Knight,
+References
+                                                              Xutai Ma, Ajay Nagesh, Matteo Negri, Jan
+Aitor Álvarez, Carlos Mendes, Matteo Raffaelli,               Niehues, Juan Pino, Elizabeth Salesky, Xing
+  Tiago Luís, Sérgio Paulo, Nicola Piccinini,                 Shi, Sebastian Stüker, Marco Turchi, Alexan-
+  Haritz Arzelus, João Neto, Carlo Aliprandi, and             der Waibel, and Changhan Wang. 2020. FIND-
+  Arantza Pozo. 2015. Automating live and batch               INGS OF THE IWSLT 2020 EVALUATION
+  subtitling of multimedia contents for several eu-           CAMPAIGN. In Proceedings of the 17th Inter-
+  ropean languages. Multimedia Tools and Appli-               national Conference on Spoken Language Trans-
+  cations, 75:1–31.                                           lation, pages 1–34, Online.
+
+Antonios Anastasopoulos, Loïc Barrault, Luisa               Rosana Ardila, Megan Branson, Kelly Davis,
+  Bentivogli, Marcely Zanon Boito, Ondřej Bojar,             Michael Kohler, Josh Meyer, Michael Henretty,
+  Reuben Morais, Lindsay Saunders, Francis Ty-          Piotr Bojanowski, Edouard Grave, Armand Joulin,
+  ers, and Gregor Weber. 2020. Common voice:              and Tomas Mikolov. 2017. Enriching Word Vec-
+  A massively-multilingual speech corpus. In Pro-         tors with Subword Information. Transactions of
+  ceedings of the 12th Language Resources and             the Association for Computational Linguistics,
+  Evaluation Conference, pages 4218–4222, Mar-            5:135–146.
+  seille, France.
+                                                        Ondřej Bojar, Christian Buck, Christian Feder-
+Mikel Artetxe, Gorka Labaka, and Eneko Agirre.            mann, Barry Haddow, Philipp Koehn, Johannes
+ 2018. A robust self-learning method for fully            Leveling, Christof Monz, Pavel Pecina, Matt
+ unsupervised cross-lingual mappings of word              Post, Herve Saint-Amand, Radu Soricut, Lucia
+ embeddings. In Proceedings of the 56th Annual            Specia, and Aleš Tamchyna. 2014. Findings of
+ Meeting of the Association for Computational             the 2014 workshop on statistical machine trans-
+ Linguistics (Volume 1: Long Papers), pages 789–          lation. In Proceedings of the Ninth Workshop
+ 798, Melbourne, Australia.                               on Statistical Machine Translation, pages 12–58,
+                                                          Baltimore, Maryland, USA.
+Wilker Aziz, Sheila C. M. de Sousa, and Lucia
+ Specia. 2012. Cross-lingual sentence compres-          Ondřej Bojar, Dominik Macháček, Sangeet Sagar,
+ sion for subtitles. In Proceedings of the 16th           Otakar Smrž, Jonáš Kratochvíl, Peter Polák,
+ Annual conference of the European Association            Ebrahim Ansari, Mohammad Mahmoudi, Rishu
+ for Machine Translation, pages 103–110, Trento,          Kumar, Dario Franceschini, Chiara Canton, Ivan
+ Italy.                                                   Simonini, Thai-Son Nguyen, Felix Schneider,
+Parnia Bahar, Tobias Bieschke, and Hermann Ney.           Sebastian Stüker, Alex Waibel, Barry Had-
+  2019. A Comparative Study on End-to-end                 dow, Rico Sennrich, and Philip Williams. 2021.
+  Speech to Text Translation. In Proceedings of           ELITR multilingual live subtitling: Demo and
+  International Workshop on Automatic Speech              strategy. In Proceedings of the 16th Conference
+  Recognition and Understanding (ASRU), pages             of the European Chapter of the Association for
+  792–799, Sentosa, Singapore.                           Computational Linguistics: System Demonstra-
+                                                          tions, pages 271–277, Online.
+Luisa Bentivogli, Mauro Cettolo, Marco Gaido,
+  Alina Karakanta, Alberto Martinelli, Matteo Ne-       François Buet and François Yvon. 2021. Toward
+  gri, and Marco Turchi. 2021. Cascade versus             Genre Adapted Closed Captioning. In Proc. In-
+  direct speech translation: Do the differences still     terspeech 2021, pages 4403–4407.
+  make a difference? In Proceedings of the 59th
+  Annual Meeting of the Association for Compu-          Maxime Burchi and Valentin Vielzeuf. 2021. Effi-
+  tational Linguistics and the 11th International        cient conformer: Progressive downsampling and
+  Joint Conference on Natural Language Process-          grouped attention for automatic speech recogni-
+  ing (Volume 1: Long Papers), pages 2873–2887,          tion. In 2021 IEEE Automatic Speech Recog-
+  Online.                                                nition and Understanding Workshop (ASRU),
+                                                         pages 8–15.
+Alexandre Bérard, Laurent Besacier, Ali Can Ko-
+  cabiyikoglu, and Olivier Pietquin. 2018. End-         Denis Burnham, Greg Leigh, William Noble, Caro-
+  to-End Automatic Speech Translation of Au-              line Jones, Michael Tyler, Leonid Grebennikov,
+  diobooks. In Proceedings of ICASSP 2018 -               and Alex Varley. 2008. Parameters in Televi-
+  IEEE International Conference on Acoustics,             sion Captioning for Deaf and Hard-of-Hearing
+  Speech and Signal Processing, Calgary, Alberta,         Adults: Effects of Caption Rate Versus Text Re-
+  Canada.                                                 duction on Comprehension. The Journal of Deaf
+                                                          Studies and Deaf Education, 13(3):391–404.
+Alexandre Bérard, Olivier Pietquin, Christophe Ser-
+  van, and Laurent Besacier. 2016. Listen and           Lindsay Bywood, Martin Volk, Mark Fishel, and
+  Translate: A Proof of Concept for End-to-End            Panayota Georgakopoulou. 2013. Parallel subti-
+  Speech-to-Text Translation. In NIPS Workshop            tle corpora and their applications in machine
+  on end-to-end learning for speech and audio             translation and translatology. Perspectives,
+  processing, Barcelona, Spain.                           21(4):595–610.
+Xuankai Chang, Aswin Shanmugam Subramanian,          Marco Gaido, Matteo Negri, Mauro Cettolo, and
+  Pengcheng Guo, Shinji Watanabe, Yuya Fujita,        Marco Turchi. 2021b. Beyond voice activity de-
+  and Motoi Omachi. 2020. End-to-end asr with         tection: Hybrid audio segmentation for direct
+  adaptive span self-attention. In INTERSPEECH.       speech translation. In Proceedings of the 4th
+                                                      International Conference on Natural Language
+Jorge Díaz Cintas and Aline Remael. 2021. Sub-        and Speech Processing (ICNLSP 2021), pages
+  titling: Concepts and Practices. Translation        55–62, Trento, Italy. Association for Computa-
+  practices explained. Routledge.                     tional Linguistics.
+
+Alexis Conneau, Kartikay Khandelwal, Naman           Marco Gaido, Sara Papi, Dennis Fucci, Giuseppe
+  Goyal, Vishrav Chaudhary, Guillaume Wenzek,         Fiameni, Matteo Negri, and Marco Turchi.
+  Francisco Guzmán, Edouard Grave, Myle Ott,          2022. Efficient yet competitive speech trans-
+  Luke Zettlemoyer, and Veselin Stoyanov. 2020.       lation: FBK@IWSLT2022. In Proceedings of
+  Unsupervised cross-lingual representation learn-    the 19th International Conference on Spoken
+  ing at scale. In Proceedings of the 58th Annual     Language Translation (IWSLT 2022), pages 177–
+  Meeting of the Association for Computational        189, Dublin, Ireland (in-person and online).
+  Linguistics, pages 8440–8451, Online.              Panayota Georgakopoulou. 2019. Template files::
+                                                       The holy grail of subtitling. Journal of Audiovi-
+Mattia A. Di Gangi, Matteo Negri, and Marco            sual Translation, 2(2):137–160.
+ Turchi. 2019. Adapting Transformer to End-
+ to-End Spoken Language Translation. In Proc.        Henrik Gottlieb. 2004. Subtitles and international
+ Interspeech 2019, pages 1133–1137.                    anglification. Nordic Journal of English Studies,
+                                                       3:219.
+Johanes Effendi, Yogesh Virkar, Roberto Barra-
+                                                     Alex Graves, Santiago Fernández, Faustino Gomez,
+  Chicote, and Marcello Federico. 2022. Duration
+                                                       and Jürgen Schmidhuber. 2006. Connectionist
+  modeling of neural tts for automatic dubbing.
+                                                       temporal classification: Labelling unsegmented
+  ICASSP 2022 - 2022 IEEE International Confer-
+                                                       sequence data with recurrent neural networks.
+  ence on Acoustics, Speech and Signal Processing
+                                                       In Proceedings of the 23rd International Con-
+  (ICASSP), pages 8037–8041.
+                                                       ference on Machine Learning, ICML ’06, page
+                                                       369–376, New York, NY, USA.
+Thierry Etchegoyhen, Lindsay Bywood, Mark
+  Fishel, Panayota Georgakopoulou, Jie Jiang,        Alex Graves and Navdeep Jaitly. 2014. Towards
+  Gerard van Loenhout, Arantza del Pozo, Mir-          end-to-end speech recognition with recurrent
+  jam Sepesy Maučec, Anja Turner, and Martin          neural networks. In Proceedings of the 31st
+  Volk. 2014. Machine translation for subtitling:      International Conference on International Con-
+  A large-scale evaluation. In Proceedings of the      ference on Machine Learning - Volume 32,
+  Ninth International Conference on Language Re-       ICML’14, page II–1764–II–1772.
+  sources and Evaluation (LREC’14), pages 46–
+  53, Reykjavik, Iceland.                            Roberto Gretter, Marco Matassoni, and Daniele
+                                                       Falavigna. 2021. Seed words based data se-
+Marcello Federico, Yogesh Virkar, Robert Enyedi,       lection for language model adaptation. arXiv
+ and Roberto Barra-Chicote. 2020. Evaluating           preprint arXiv:2107.09433.
+ and Optimizing Prosodic Alignment for Au-           Anmol Gulati, James Qin, Chung-Cheng Chiu,
+ tomatic Dubbing. In Proc. Interspeech 2020,           Niki Parmar, Yu Zhang, Jiahui Yu, Wei Han,
+ pages 1481–1485.                                      Shibo Wang, Zhengdong Zhang, Yonghui
+                                                      Wu, and Ruoming Pang. 2020. Conformer:
+Marco Gaido, Mauro Cettolo, Matteo Negri, and          Convolution-augmented Transformer for Speech
+ Marco Turchi. 2021a. CTC-based compression            Recognition. In Proc. Interspeech 2020, pages
+ for direct speech translation. In Proceedings of      5036–5040.
+ the 16th Conference of the European Chapter of
+ the Association for Computational Linguistics:      François Hernandez, Vincent Nguyen, Sahar Ghan-
+ Main Volume, pages 690–696, Online.                   nay, Natalia Tomashenko, and Yannick Estève.
+  2018. Ted-lium 3: Twice as much data and cor-         Spoken Language Translation, pages 209–219,
+  pus repartition for experiments on speaker adap-      Online.
+  tation. In Speech and Computer, pages 198–208,
+  Cham.                                               Alina Karakanta, Matteo Negri, and Marco Turchi.
+                                                        2020b. MuST-cinema: a speech-to-subtitles cor-
+Hirofumi Inaguma, Kevin Duh, Tatsuya Kawahara,          pus. In Proc. of the 12th Language Resources
+  and Shinji Watanabe. 2019. Multilingual End-to-       and Evaluation Conference, pages 3727–3734,
+  End Speech Translation. In Proceedings of the         Marseille, France.
+  2019 IEEE Automatic Speech Recognition and
+  Understanding Workshop (ASRU), pages 570–           Sehoon Kim, Amir Gholami, Albert Shaw,
+  577.                                                  Nicholas Lee, Karttikeya Mangalam, Jiten-
+                                                        dra Malik, Michael W Mahoney, and Kurt
+Hirofumi Inaguma, Yosuke Higuchi, Kevin Duh,            Keutzer. 2022. Squeezeformer: An efficient
+  Tatsuya Kawahara, and Shinji Watanabe. 2021.          transformer for automatic speech recognition.
+  Non-autoregressive end-to-end speech trans-           arxiv:2206.00888.
+  lation with parallel autoregressive rescoring.
+  arXiv preprint arXiv:2109.04411.                    Suyoun Kim, Takaaki Hori, and Shinji Watanabe.
+                                                        2017. Joint CTC-attention based end-to-end
+Javier Iranzo-Sánchez, Joan Albert Silvestre-Cerdà,     speech recognition using multi-task learning. In
+  Javier Jorge, Nahuel Roselló, Adrià Giménez,          Proceedings of the 2017 IEEE International Con-
+  Albert Sanchis, Jorge Civera, and Alfons Juan.        ference on Acoustics, Speech and Signal Process-
+  2020. Europarl-st: A multilingual corpus for          ing (ICASSP), pages 4835–4839, New Orleans,
+  speech translation of parliamentary debates. In       Louisiana.
+  ICASSP 2020 - 2020 IEEE International Confer-
+  ence on Acoustics, Speech and Signal Processing     Yoon Kim and Alexander M. Rush. 2016.
+  (ICASSP), pages 8229–8233.                            Sequence-level knowledge distillation. In Pro-
+                                                        ceedings of the 2016 Conference on Empirical
+Masoud Jalili Sabet, Philipp Dufter, François Yvon,     Methods in Natural Language Processing, pages
+ and Hinrich Schütze. 2020. SimAlign: High              1317–1327, Austin, Texas.
+ quality word alignments without parallel training
+ data using static and contextualized embeddings.     Diederik P. Kingma and Jimmy Ba. 2015. Adam:
+ In Findings of the Association for Computational       A method for stochastic optimization. In 3rd
+ Linguistics: EMNLP 2020, pages 1627–1643,              International Conference on Learning Represen-
+ Online.                                                tations, ICLR 2015, San Diego, CA, USA, May
+                                                        7-9, 2015, Conference Track Proceedings.
+Alina Karakanta, Franćois Buet, Mauro Cettolo,
+  and Franćois Yvon. 2022. Evaluating Subtitle       Philipp Koehn. 2004. Statistical significance tests
+  Segmentation for End-to-end Generation Sys-           for machine translation evaluation. In Proceed-
+  tems. In Proceedings of the 13th Language             ings of the 2004 Conference on Empirical Meth-
+  Resources and Evaluation Conference (LREC),           ods in Natural Language Processing, pages 388–
+  pages 3069–3078, Marseilles, France.                  395, Barcelona, Spain. Association for Compu-
+                                                        tational Linguistics.
+Alina Karakanta, Marco Gaido, Matteo Negri, and
+  Marco Turchi. 2021. Between flexibility and         Maarit Koponen, Umut Sulubacak, Kaisa Vi-
+  consistency: Joint generation of captions and        tikainen, and Jörg Tiedemann. 2020. MT for
+  subtitles. In Proceedings of the 18th Interna-       subtitling: User evaluation of post-editing pro-
+  tional Conference on Spoken Language Trans-          ductivity. In Proceedings of the 22nd Annual
+  lation (IWSLT 2021), pages 215–225, Bangkok,         Conference of the European Association for Ma-
+  Thailand (online).                                   chine Translation, pages 115–124, Lisboa, Por-
+                                                       tugal.
+Alina Karakanta, Matteo Negri, and Marco Turchi.
+  2020a. Is 42 the answer to everything in            Helena Kruger. 2001. The creation of interlingual
+  subtitling-oriented speech translation? In Pro-       subtitles: Semiotics, equivalence and condensa-
+  ceedings of the 17th International Conference on      tion. Perspectives, 9(3):177–196.
+Ludwig Kürzinger, Dominik Winkelbauer, Lujun             national Workshop on Spoken Language Trans-
+  Li, Tobias Watzel, and Gerhard Rigoll. 2020.           lation, Pittsburgh, Pennsylvania, USA.
+  CTC-Segmentation of Large Corpora for Ger-
+  man End-to-End Speech Recognition. In Speech         Evgeny Matusov, Patrick Wilken, and Yota Geor-
+  and Computer, pages 267–278, Cham.                     gakopoulou. 2019. Customizing neural machine
+                                                         translation for subtitling. In Proceedings of the
+Surafel M. Lakew, Mattia Di Gangi, and Marcello          Fourth Conference on Machine Translation (Vol-
+  Federico. 2019. Controlling the output length          ume 1: Research Papers), pages 82–93, Flo-
+  of neural machine translation. In Proceedings          rence, Italy.
+  of the 16th International Conference on Spoken
+  Language Translation, Hong Kong.                     Evgeny Matusov, Patrick Wilken, and Christian
+                                                         Herold. 2020. Flexible customization of a single
+Surafel M. Lakew, Marcello Federico, Yue Wang,           neural machine translation system with multi-
+  Cuong Hoang, Yogesh Virkar, Roberto Barra-             dimensional metadata inputs. In Proceedings
+  Chicote, and Robert Enyedi. 2021. Machine              of the 14th Conference of the Association for
+  translation verbosity control for automatic dub-       Machine Translation in the Americas (Volume 2:
+  bing. In ICASSP 2021 - 2021 IEEE Interna-              User Track), pages 204–216.
+  tional Conference on Acoustics, Speech and Sig-
+  nal Processing (ICASSP), pages 7538–7542.            Maite Melero, Antoni Oliver, and Toni Badia. 2006.
+                                                        Automatic Multilingual Subtitling in the eTITLE
+Surafel M. Lakew, Yogesh Virkar, Prashant Mathur,       Project. In Proceedings of ASLIB Translating
+  and Marcello Federico. 2022. Isometric mt:            and the Computer 28.
+  Neural machine translation for automatic dub-
+  bing. In ICASSP 2022 - 2022 IEEE Interna-            Vikramjit Mitra, Horacio Franco, Richard M. Stern,
+  tional Conference on Acoustics, Speech and Sig-        Julien van Hout, Luciana Ferrer, Martin Gracia-
+  nal Processing (ICASSP), pages 6242–6246.              rena, Wen Wang, Dimitra Vergyri, Abeer Alwan,
+                                                         and John H. L. Hansen. 2017. Robust Features
+Vladimir Iosifovich Levenshtein. 1966. Binary            in Deep-Learning-Based Speech Recognition.
+  codes capable of correcting deletions, inser-          Springer International Publishing, Cham.
+  tions and reversals. Soviet Physics Doklady,
+  10(8):707–710. Doklady Akademii Nauk SSSR,           Jan Niehues, Rolando Cattoni, Sebastian Stüker,
+  V163 No4 845-848 1965.                                 Matteo Negri, Marco Turchi, Thanh-Le Ha, Eliz-
+                                                         abeth Salesky, Ramon Sanabria, Loic Barrault,
+Jinyu Li, Li Deng, Yifan Gong, and Reinhold Haeb-        Lucia Specia, and Marcello Federico. 2019. The
+   Umbach. 2014. An overview of noise-robust au-         IWSLT 2019 evaluation campaign. In Proceed-
+   tomatic speech recognition. IEEE/ACM Trans-           ings of the 16th International Conference on
+   actions on Audio, Speech, and Language Pro-           Spoken Language Translation, Hong Kong.
+   cessing, 22(4):745–777.
+                                                       Alp Öktem, Mireia Farrús, and Antonio Bonafonte.
+Danni Liu, Jan Niehues, and Gerasimos Spanakis.          2019. Prosodic phrase alignment for machine
+  2020a. Adapting end-to-end speech recognition          dubbing. ArXiv, abs/1908.07226.
+  for readable subtitles. In Proceedings of the 17th
+  International Conference on Spoken Language          Myle Ott, Sergey Edunov, Alexei Baevski, Angela
+ Translation, pages 247–256, Online.                    Fan, Sam Gross, Nathan Ng, David Grangier,
+                                                        and Michael Auli. 2019. fairseq: A fast, exten-
+Yuchen Liu, Junnan Zhu, Jiajun Zhang, and               sible toolkit for sequence modeling. In Proc.
+  Chengqing Zong. 2020b. Bridging the modality          of the 2019 Conference of the North American
+  gap for speech-to-text translation. arXiv preprint    Chapter of the Association for Computational
+  arXiv:2010.14920.                                     Linguistics (Demonstrations), pages 48–53, Min-
+                                                        neapolis, Minnesota.
+Evgeny Matusov, Gregor Leusch, Oliver Bender,
+  and Hermann Ney. 2005. Evaluating machine            Vassil Panayotov, Guoguo Chen, Daniel Povey, and
+  translation output with automatic sentence seg-        Sanjeev Khudanpur. 2015. Librispeech: An asr
+  mentation. In Proceedings of the Second Inter-         corpus based on public domain audio books. In
+  2015 IEEE International Conference on Acous-        Rico Sennrich, Barry Haddow, and Alexandra
+  tics, Speech and Signal Processing (ICASSP),          Birch. 2016. Neural machine translation of rare
+  pages 5206–5210.                                      words with subword units. In Proceedings of the
+                                                        54th Annual Meeting of the Association for Com-
+Sara Papi, Marco Gaido, Matteo Negri, and Marco         putational Linguistics (Volume 1: Long Papers),
+  Turchi. 2021. Speechformer: Reducing infor-           pages 1715–1725, Berlin, Germany.
+  mation loss in direct speech translation. In Pro-
+  ceedings of the 2021 Conference on Empirical        Matthias Sperber and Matthias Paulik. 2020.
+  Methods in Natural Language Processing, pages        Speech translation and the end-to-end promise:
+  1698–1706, Online and Punta Cana, Dominican          Taking stock of where we are. In Proceedings of
+  Republic.                                            the 58th Annual Meeting of the Association for
+                                                       Computational Linguistics, pages 7409–7421,
+Sara Papi, Alina Karakanta, Matteo Negri, and
+                                                       Online.
+  Marco Turchi. 2022. Dodging the data bottle-
+  neck: Automatic subtitling with automatically       Fred Stentiford and M.G. Steer. 1988. Machine
+  segmented ST corpora. In Proceedings of the           translation of speech. 6:116–123.
+  2nd Conference of the Asia-Pacific Chapter of
+  the Association for Computational Linguistics       Agnieszka Szarkowska and Olivia Gerber-Morón.
+  and the 12th International Joint Conference on        2018. Viewers can keep up with fast subtitles:
+  Natural Language Processing (Volume 2: Short          Evidence from eye movements. PLOS ONE,
+  Papers), pages 480–487, Online only.                 13(6):1–30.
+Daniel S. Park, William Chan, Yu Zhang, Chung-        Agnieszka Szarkowska, Izabela Krejtz, Olga
+  Cheng Chiu, Barret Zoph, Ekin D. Cubuk, and           Pilipczuk, Łukasz Dutka, and Jan-Louis Kruger.
+  Quoc V. Le. 2019. SpecAugment: A Sim-                 2016. The effects of text editing and subtitle pre-
+  ple Data Augmentation Method for Automatic            sentation rate on the comprehension and reading
+  Speech Recognition. In Proc. Interspeech 2019,        patterns of interlingual and intralingual subtitles
+  pages 2613–2617.                                      among deaf, hard of hearing and hearing view-
+Elisa Perego. 2008. Subtitles and line-breaks: To-      ers. Across Languages and Cultures, 17(2):183 –
+  wards improved readability. Between Text and          204.
+  Image: Updating research in screen translation,
+                                                      Derek Tam, Surafel M. Lakew, Yogesh Virkar,
+  78(1):211–223.
+                                                        Prashant Mathur, and Marcello Federico. 2022.
+Stelios Piperidis, Iason Demiros, Prokopis Proko-       Isochrony-Aware Neural Machine Translation
+  pidis, Peter Vanroose, Anja Hoethker, Walter          for Automatic Dubbing. In Proc. Interspeech
+  Daelemans, Elsa Sklavounou, Manos Konstanti-          2022, pages 1776–1780.
+  nou, and Yannis Karavidas. 2004. Multimodal,
+  multilingual resources in the subtitling process.   Jörg Tiedemann. 2016. OPUS – parallel corpora
+  In Proceedings of the Fourth International Con-       for everyone. In Proceedings of the 19th An-
+  ference on Language Resources and Evaluation          nual Conference of the European Association for
+  (LREC’04), Lisbon, Portugal.                          Machine Translation: Projects/Products, Riga,
+                                                        Latvia.
+Matt Post. 2018. A call for clarity in reporting
+ BLEU scores. In Proceedings of the Third Con-        Jörg Tiedemann and Santhosh Thottingal. 2020.
+ ference on Machine Translation: Research Pa-           OPUS-MT — Building open translation services
+ pers, pages 186–191, Brussels, Belgium.                for the World. In Proceedings of the 22nd An-
+                                                        nual Conferenec of the European Association for
+Michael L. Seltzer, Dong Yu, and Yongqiang Wang.        Machine Translation (EAMT), Lisbon, Portugal.
+ 2013. An investigation of deep neural net-
+ works for noise robust speech recognition. In        Ioannis Tsiamas, Gerard I. Gállego, José A. R.
+ 2013 IEEE International Conference on Acous-           Fonollosa, and Marta R. Costa-jussà. 2022.
+ tics, Speech and Signal Processing, pages 7398–        Shas: Approaching optimal segmentation for
+ 7402.                                                  end-to-end speech translation.
+Ashish Vaswani, Noam Shazeer, Niki Parmar,           Changhan Wang, Anne Wu, and Juan Pino. 2020b.
+  Jakob Uszkoreit, Llion Jones, Aidan N Gomez,         Covost 2: A massively multilingual speech-to-
+  Ł ukasz Kaiser, and Illia Polosukhin. 2017. At-      text translation corpus.
+  tention is all you need. In Advances in Neural
+  Information Processing Systems, volume 30.         Ron J. Weiss, Jan Chorowski, Navdeep Jaitly,
+                                                       Yonghui Wu, and Zhifeng Chen. 2017.
+Yogesh Virkar, Marcello Federico, Robert Enyedi,       Sequence-to-Sequence Models Can Directly
+  and Roberto Barra-Chicote. 2021. Improve-            Translate Foreign Speech. In Proceedings of
+  ments to prosodic alignment for automatic dub-       Interspeech 2017, pages 2625–2629, Stockholm,
+  bing. In ICASSP 2021 - 2021 IEEE Interna-            Sweden.
+  tional Conference on Acoustics, Speech and Sig-
+  nal Processing (ICASSP), pages 7543–7574.          Orion Weller, Matthias Sperber, Christian Gollan,
+                                                       and Joris Kluivers. 2021. Streaming models for
+Kaisa Vitikainen and Maarit Koponen. 2021. Au-         joint speech recognition and translation. In Pro-
+  tomation in the intralingual subtitling process:     ceedings of the 16th Conference of the European
+  Exploring productivity and user experience.          Chapter of the Association for Computational
+ Journal of Audiovisual Translation, 4(3):44–65.       Linguistics: Main Volume, pages 2533–2539,
+                                                       Online.
+Martin Volk, Rico Sennrich, Christian Hardmeier,
+ and Frida Tidström. 2010. Machine translation       Patrick Wilken, Panayota Georgakopoulou, and
+ of TV subtitles for large scale production. In        Evgeny Matusov. 2022. SubER - a metric for
+ Proceedings of the Second Joint EM+/CNGL              automatic evaluation of subtitle quality. In Pro-
+ Workshop: Bringing MT to the User: Research           ceedings of the 19th International Conference
+ on Integrating MT in the Translation Industry,        on Spoken Language Translation (IWSLT 2022),
+ pages 53–62, Denver, Colorado, USA.                   pages 1–10, Dublin, Ireland (in-person and on-
+                                                       line).
+Alexander Waibel, Ajay N. Jain, Arthur E. McNair,
+  Hiroaki Saito, Alexander G. Hauptmann, and         Jitao Xu, François Buet, Josep Crego, Elise Bertin-
+  Joe Tebelskis. 1991. Janus: a speech-to-speech        Lemée, and François Yvon. 2022. Joint genera-
+  translation system using connectionist and sym-       tion of captions and subtitles with dual decoding.
+  bolic processing strategies. In Proceedings of        In Proceedings of the 19th International Confer-
+  ICASSP 91: 1991 International Conference on           ence on Spoken Language Translation (IWSLT
+  Acoustics, Speech, and Signal Processing, pages       2022), pages 74–82, Dublin, Ireland (in-person
+  793–796 vol.2.                                        and online).
+Changhan Wang, Morgane Riviere, Ann Lee, Anne
+  Wu, Chaitanya Talnikar, Daniel Haziza, Mary
+  Williamson, Juan Pino, and Emmanuel Dupoux.
+  2021. VoxPopuli: A large-scale multilingual
+  speech corpus for representation learning, semi-
+  supervised learning and interpretation. In Pro-
+  ceedings of the 59th Annual Meeting of the As-
+  sociation for Computational Linguistics and the
+  11th International Joint Conference on Natural
+  Language Processing (Volume 1: Long Papers),
+  pages 993–1003, Online.
+
+Changhan Wang, Yun Tang, Xutai Ma, Anne Wu,
+  Dmytro Okhonko, and Juan Pino. 2020a. fairseq
+  s2t: Fast speech-to-text modeling with fairseq.
+  In Proceedings of the 2020 Conference of the
+  Asian Chapter of the Association for Computa-
+  tional Linguistics (AACL): System Demonstra-
+  tions.
+

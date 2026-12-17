@@ -91,21 +91,9 @@ def generate_target_timestamp(caption, subtitle, timeinterval):
     return timestamp
 
 
-if __name__ == '__main__':
-    """
-    This script expects 4 positional args:
-    - *caption_file*: file containing the caption (text with boundaries <eob> and <eol>), one line for each utterance
-    - *time_file*: file containing the timestamps per utterance aligned with the sub_file, each segment block has the 
-    format: <start_time>-<end_time>, there is a segment block for each <eob>
-    - *subtitle_file*: file containing the subtitle (text with boundaries <eob> and <eol>), one line for each utterance
-    - *out_file*: output file containing the timestamp for the subtitle_file
-    """
-    cap_file = sys.argv[1]
-    time_file = sys.argv[2]
-    sub_file = sys.argv[3]
-    out_file = sys.argv[4]
-
-    with open(cap_file, 'r') as captions, open(sub_file, 'r') as subtitles, \
+def project_timestamps(caption_file, time_file, subtitle_file, out_file):
+    """Write subtitle timestamps projected from aligned caption timestamps."""
+    with open(caption_file, 'r') as captions, open(subtitle_file, 'r') as subtitles, \
             open(time_file, 'r') as times, open(out_file, 'w') as timestamps:
         for caption, subtitle, time in zip(captions, subtitles, times):
             timel = time.strip().split(" ")
@@ -115,3 +103,21 @@ if __name__ == '__main__':
                 time_intervals.append([float(start_time), float(end_time)])
             timestamp = generate_target_timestamp(caption, subtitle, time_intervals)
             timestamps.write(timestamp + "\n")
+
+
+def main(argv=None):
+    """
+    The command line expects caption file, aligned-time file, subtitle file,
+    and output timestamp file, in that order.
+    """
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 4:
+        raise SystemExit(
+            "Usage: target_from_source_timestamp_levenshtein.py "
+            "CAPTION_FILE TIME_FILE SUBTITLE_FILE OUT_FILE"
+        )
+    project_timestamps(*args)
+
+
+if __name__ == '__main__':
+    main()

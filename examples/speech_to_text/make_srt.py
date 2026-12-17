@@ -37,23 +37,21 @@ def formatted_absolute_time(timestamp, audio_offset):
     return formatted_time[:12]  # ignore more than 3 characters for milliseconds
 
 
-if __name__ == '__main__':
+def make_srt(sub_file, time_file, yaml_file, out_path):
     """
-    This script expects 4 positional args:
+    Write SRT files from aligned subtitles and the source segmentation YAML.
+
     - *sub_file*: file containing the subtitles (text with boundaries <eob> and <eol>), one line for each utterance
     - *time_file*: file containing the timestamps per utterance aligned with the sub_file, each segment block has the 
-    format: <start_time>:<end_time>, there is a segment block for each <eob>
+    format: <start_time>-<end_time>, there is a segment block for each <eob>
     - *yaml_file*: file containing the audio offset used to recover the absolute time from the relative time of the 
     utterance
     - *out_path*: folder that will contain the output files in .srt format for each wav
     """
-    sub_file = sys.argv[1]
-    time_file = sys.argv[2]
-    yaml_file = sys.argv[3]
-    out_path = sys.argv[4]
-
     current_wav = ""
     srt_file = None
+    created_paths = []
+    out_path = str(out_path)
 
     with open(yaml_file, 'r') as audios:
         audio_infos = yaml.load(audios, Loader=yaml.BaseLoader)
@@ -67,6 +65,7 @@ if __name__ == '__main__':
                 if srt_file is not None:
                     srt_file.close()
                 srt_file = open(out_path + "/" + wav_name + ".srt", 'w')
+                created_paths.append(out_path + "/" + wav_name + ".srt")
                 # Each subtitle block starts with the subtitle id (ascending number starting from 1)
                 n_subs = 1
                 current_wav = wav_name
@@ -90,4 +89,17 @@ if __name__ == '__main__':
                     srt_file.write(line.lstrip() + "\n")
                 srt_file.write("\n")
                 n_subs += 1
-        srt_file.close()
+        if srt_file is not None:
+            srt_file.close()
+    return created_paths
+
+
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 4:
+        raise SystemExit("Usage: make_srt.py SUB_FILE TIME_FILE YAML_FILE OUT_PATH")
+    make_srt(*args)
+
+
+if __name__ == '__main__':
+    main()
