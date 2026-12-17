@@ -11,7 +11,7 @@ REQUIRED_PYTHON = (3, 8)   # newer Pythons break this fairseq fork
 
 MODULES = [
     "torch", "torchaudio", "sentencepiece", "sacrebleu", "yaml", "soundfile", "pandas",
-    "tqdm", "transformers", "scikit-learn",              # SHAS
+    "tqdm", "transformers", "sklearn",                   # SHAS
     "ctc_segmentation", "srt",                           # CTC timestamp alignment, SRT writing
     "fairseq",
     "fairseq.libbleu", "fairseq.data.data_utils_fast",   # the compiled extensions (lab-setup.py)
